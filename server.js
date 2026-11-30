@@ -77,6 +77,15 @@ const upload = multer({
 
 const app = express();
 app.disable('x-powered-by');
+// Deny environment files before any public routes or static handlers.
+app.use((req, res, next) => {
+  let pathname;
+  try { pathname = decodeURIComponent(req.path); } catch { return res.sendStatus(400); }
+  if (/(?:^|[\\/])(?:\.env(?:[.~-][^\\/]*)?|[^\\/]+\.env(?:[.~-][^\\/]*)?)(?:[\\/]|$)/i.test(pathname)) {
+    return res.set('Cache-Control', 'no-store').sendStatus(404);
+  }
+  next();
+});
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
