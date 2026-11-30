@@ -40,6 +40,7 @@ export async function hashPassword(password) {
   return `${salt}:${(await scrypt(password, salt, 64)).toString("hex")}`;
 }
 export async function verifyPassword(password, encoded) {
+  if (typeof password !== "string" || password.length > 128) return false;
   const valid = /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(encoded || "");
   const [salt, hex] = valid
     ? encoded.split(":")
@@ -96,7 +97,7 @@ export function createStaff(store) {
       email: row.email,
       name: row.display_name || row.email,
       role,
-      permissions: PERMISSIONS[role] || [],
+      permissions: Object.hasOwn(PERMISSIONS, role) ? PERMISSIONS[role] : [],
       via: "account",
     };
   };
@@ -157,6 +158,9 @@ export function createStaff(store) {
   ];
   const issue = async (req, res, userId, passkeyHash) => {
     const value = randomBytes(32).toString("hex");
+    res.setHeader("Cache-Control", "no-store");
+    const previous = token(req);
+    if (/^[a-f0-9]{64}$/.test(previous)) await query("DELETE FROM node_admin_sessions WHERE token_hash=?", [hash(previous)]);
     await query(
       "INSERT INTO node_admin_sessions(token_hash,user_id,passkey_version,expires_at) VALUES (?,?,?,?)",
       [
@@ -218,6 +222,7 @@ export function createStaff(store) {
     res.json({ success: true });
   });
   const logout = route(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     if (token(req))
       await query("DELETE FROM node_admin_sessions WHERE token_hash=?", [
         hash(token(req)),
@@ -398,6 +403,7 @@ export function createStaff(store) {
       if (
         action === "delete_user" ||
         action === "reset_password" ||
+        action === "set_role" ||
         (action === "set_active" && !p.active)
       )
         await query(
