@@ -32,7 +32,7 @@ export function createAcademyExamRouter(db){
  }));
  // Expire only the signed-in student's overdue attempts; no background job needed.
  router.get('/my-attempts',route(async(req,res)=>{
-  const [rows]=await db.execute("SELECT t.id,t.assessment_id,t.attempt_number,CASE WHEN t.status='in_progress' AND t.deadline_at<UTC_TIMESTAMP() THEN 'expired' ELSE t.status END AS status,t.started_at,t.deadline_at,t.submitted_at,t.earned_points,t.possible_points,a.title,a.passing_percent,a.result_policy FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.account_id=? ORDER BY t.id DESC LIMIT 100",[req.publicAccount.id]);
+  const [rows]=await db.execute("SELECT t.id,t.assessment_id,t.attempt_number,CASE WHEN t.status='in_progress' AND t.deadline_at<=UTC_TIMESTAMP() THEN 'expired' ELSE t.status END AS status,t.started_at,t.deadline_at,t.submitted_at,t.earned_points,t.possible_points,a.title,a.passing_percent,a.result_policy FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.account_id=? ORDER BY t.id DESC LIMIT 100",[req.publicAccount.id]);
   res.json({attempts:rows.map(x=>({id:String(x.id),assessment_id:String(x.assessment_id),title:x.title,attempt_number:x.attempt_number,status:x.status,started_at:x.started_at,deadline_at:x.deadline_at,submitted_at:x.submitted_at,earned_points:x.status==='graded'&&x.result_policy==='immediate'?x.earned_points:null,possible_points:x.status==='graded'&&x.result_policy==='immediate'?x.possible_points:null,percentage:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?Math.round(Number(x.earned_points)/Number(x.possible_points)*10000)/100:null,passed:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?Number(x.earned_points)/Number(x.possible_points)*100>=Number(x.passing_percent):null}))});
  }));
  router.get('/attempts/:id',route(async(req,res)=>{
@@ -54,8 +54,14 @@ export function createAcademyExamRouter(db){
    await conn.beginTransaction();
    const [rows]=await conn.execute("SELECT t.*,a.result_policy,a.passing_percent FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.id=? AND t.account_id=? FOR UPDATE",[attemptId,req.publicAccount.id]);
    check(rows.length===1,404,'Attempt not found');
-   const attempt=rows[0];check(attempt.status==='in_progress',409,'Attempt already submitted');
-   const [live]=await conn.execute("SELECT 1 FROM academy_attempts WHERE id=? AND deadline_at>=UTC_TIMESTAMP()",[attemptId]);check(live.length===1,409,'Assessment time has expired');
+   const attempt=rows[0];
+   if(attempt.status==='graded'){
+    await conn.commit();
+    const earned=Number(attempt.earned_points),possible=Number(attempt.possible_points);
+    return res.json(attempt.result_policy==='immediate'?{submitted:true,earned_points:earned,possible_points:possible,percentage:possible?Math.round(earned/possible*10000)/100:0,passed:possible>0&&earned*100>=possible*Number(attempt.passing_percent)}:{submitted:true,result_pending:true});
+   }
+   check(attempt.status==='in_progress',409,'Attempt already submitted');
+   const [live]=await conn.execute("SELECT 1 FROM academy_attempts WHERE id=? AND deadline_at>UTC_TIMESTAMP()",[attemptId]);check(live.length===1,409,'Assessment time has expired');
    const [questions]=await conn.execute('SELECT id,question_type,points FROM academy_questions WHERE assessment_id=?',[attempt.assessment_id]);
    const knownQuestions=new Set(questions.map(q=>String(q.id)));
    check(Object.keys(answers).every(key=>knownQuestions.has(key)),400,'Unknown question in submitted answers');
@@ -69,6 +75,7 @@ export function createAcademyExamRouter(db){
     const raw=answers[String(q.id)]??[];
     check(Array.isArray(raw)&&raw.length<=options.length&&raw.every(v=>typeof v==='string'&&allowed.has(v))&&new Set(raw).size===raw.length,400,'Invalid answer selection');
     check(q.question_type!=='single_choice'||raw.length<=1,400,'Select only one answer');
+    check(correct.length>0,409,'Assessment contains an unconfigured question');
     const award=raw.slice().sort().join(',')===correct.join(',')?Number(q.points):0;
     earned+=award;possible+=Number(q.points);
     await conn.execute('INSERT INTO academy_answers(attempt_id,question_id,answer_json,points_awarded,graded_at) VALUES (?,?,?,?,UTC_TIMESTAMP())',[attemptId,q.id,JSON.stringify(raw),award]);
@@ -76,7 +83,7 @@ export function createAcademyExamRouter(db){
    await conn.execute("UPDATE academy_attempts SET status='graded',submitted_at=UTC_TIMESTAMP(),earned_points=?,possible_points=?,graded_at=UTC_TIMESTAMP() WHERE id=?",[earned,possible,attemptId]);
    await conn.commit();
    const percent=possible?Math.round(earned/possible*10000)/100:0;
-   res.json(attempt.result_policy==='immediate'?{submitted:true,earned_points:earned,possible_points:possible,percentage:percent,passed:percent>=Number(attempt.passing_percent)}:{submitted:true,result_pending:true});
+   res.json(attempt.result_policy==='immediate'?{submitted:true,earned_points:earned,possible_points:possible,percentage:percent,passed:possible>0&&earned*100>=possible*Number(attempt.passing_percent)}:{submitted:true,result_pending:true});
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
  }));
  return router;
