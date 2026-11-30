@@ -2,6 +2,9 @@ name: Church management checks
 on:
   pull_request:
     paths:
+      - "academy-*.js"
+      - "public-*.js"
+      - "public-*.css"
       - "church-management*"
       - "member-portal*"
       - "index.html"
@@ -18,8 +21,9 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/church-management.yml"
+  workflow_dispatch:
   push:
-    branches: ["feature/church-*"]
+    branches: ["feature/church-*", "main", "release/**"]
 permissions:
   contents: read
 jobs:
