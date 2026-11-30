@@ -1951,6 +1951,8 @@ const renderMediaGrid = () => {
 const btnSaveAll = $('#btn-save-all');
 
 const saveSettings = async (showNotification = true) => {
+  if (!btnSaveAll || btnSaveAll.disabled || adminApp.style.display === 'none' ) return false;
+  if (!navigator.onLine) { showToast('Reconnect before saving changes.', 'error'); return false; }
   try {
     const rawPageContent = $('#field-page-content')?.value || '{}';
     const parsedPageContent = JSON.parse(rawPageContent);
@@ -1958,7 +1960,7 @@ const saveSettings = async (showNotification = true) => {
   } catch {
     showToast('Page Content JSON is invalid. Correct it before saving.', 'error');
     $('#field-page-content')?.focus();
-    return;
+    return false;
   }
   // Preserve settings that do not have a visible field in this editor.
   // Without this, saving one section silently deletes unrelated public content.
@@ -1977,7 +1979,7 @@ const saveSettings = async (showNotification = true) => {
   const newPasskey = $('#field-manager-passkey')?.value.trim();
   if(isNodeAdminSession() && newPasskey){
     showToast('Changing the shared passkey is not available through this Node admin session. Clear that field before saving.', 'error');
-    return;
+    return false;
   }
   document.dispatchEvent(new CustomEvent('pai:settings-save',{detail:{state:'saving'}}));
   btnSaveAll.disabled = true;
@@ -1987,11 +1989,11 @@ const saveSettings = async (showNotification = true) => {
     const res = isNodeAdminSession()
       ? await _origFetch(`${SUPABASE_URL}/settings`,{
           method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','If-Match-Settings-Revision':String(nodeSettingsRevision||'')},
-          body:JSON.stringify(data)
+          signal:AbortSignal.timeout(30000),body:JSON.stringify(data)
         })
       : await fetch(`${EDGE_BASE}/save-settings`, {
           method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_ANON_KEY},
-          body:JSON.stringify({passkey:getPasskey(),settings:data})
+          signal:AbortSignal.timeout(30000),body:JSON.stringify({passkey:getPasskey(),settings:data})
         });
 
     if (res.ok) {
@@ -1999,7 +2001,7 @@ const saveSettings = async (showNotification = true) => {
         const saved=await res.json();
         if(!saved.success||!Number.isSafeInteger(saved.revision))throw Error('Save was not confirmed by the database');
         // Verify a fresh database read before announcing publication.
-        const check=await _origFetch(`${SUPABASE_URL}/settings`,{credentials:'same-origin',cache:'no-store'});
+        const check=await _origFetch(`${SUPABASE_URL}/settings`,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
         if(!check.ok)throw Error('Saved, but could not verify the public website settings. Refresh and check before editing again.');
         const readBack=await check.json();
         const readRevision=Number(check.headers.get('X-Settings-Revision'));
@@ -2033,14 +2035,17 @@ const saveSettings = async (showNotification = true) => {
       } else if (showNotification) {
         showToast('✓ All changes saved and published to website!', 'success');
       }
+      return true;
     } else {
       const body = await res.json().catch(() => ({}));
       document.dispatchEvent(new CustomEvent('pai:settings-save',{detail:{state:'error'}}));
       showToast(body.error || 'Failed to save settings to server', 'error');
+      return false;
     }
   } catch (err) {
     document.dispatchEvent(new CustomEvent('pai:settings-save',{detail:{state:'error'}}));
-    showToast(err?.message || 'Network error while saving settings', 'error');
+    showToast(err?.name === 'TimeoutError' ? 'Save confirmation timed out. Reload and verify before retrying.' : (err?.message || 'Network error while saving settings'), 'error');
+    return false;
   } finally {
     btnSaveAll.disabled = false;
     btnSaveAll.innerHTML = '<span>💾</span> Save Changes';
@@ -2051,7 +2056,7 @@ btnSaveAll?.addEventListener('click', () => saveSettings(true));
 
 // Keyboard shortcut: Ctrl+S or Cmd+S to save
 window.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && adminApp.style.display !== 'none' && btnSaveAll && btnSaveAll.getClientRects().length) {
     e.preventDefault();
     saveSettings(true);
   }
@@ -2083,6 +2088,7 @@ backupFileInput?.addEventListener('change', (e) => {
   reader.onload = (event) => {
     try {
       const parsed = JSON.parse(event.target.result);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Invalid backup');
       populateForm(parsed);
       showToast('Backup restored into form. Click "Save Changes" to apply.', 'success');
     } catch {
@@ -2099,8 +2105,7 @@ btnResetDefaults?.addEventListener('click', async () => {
       if (res.ok) {
         const defaults = await res.json();
         populateForm(defaults);
-        await saveSettings(true);
-        showToast('Reset to defaults complete', 'success');
+        if (await saveSettings(true)) showToast('Reset to defaults complete', 'success');
       }
     } catch {
       showToast('Could not load defaults', 'error');
