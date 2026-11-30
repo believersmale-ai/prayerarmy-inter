@@ -1,6 +1,13 @@
 node_modules/
 assets/uploads/
 .env
+.env.*
+.env~
+.env-*
+*.env
+*.env.*
+*.env~
+*.env-*
 # Media uploaded through the admin panel lives on the server, not in git
 uploads/*
 !uploads/.htaccess
