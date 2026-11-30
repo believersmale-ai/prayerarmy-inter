@@ -48,3 +48,10 @@ footer a,.nav a{transition:color .2s ease,background-color .2s ease}
  .hero-actions .btn{max-width:100%}
 }
 @media(prefers-reduced-motion:reduce){.hero-media{animation:none!important;transform:none!important}}
+
+/* Keep ministry media and captions within narrow viewports. */
+.mp-public-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
+.mp-public-grid figure{min-width:0;margin:0}
+.mp-public-grid img,.mp-public-grid video{display:block;width:100%;max-width:100%;height:auto}
+.mp-public-grid figcaption{overflow-wrap:anywhere}
+.mp-public[hidden]{display:none!important}
