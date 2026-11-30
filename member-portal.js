@@ -94,7 +94,7 @@
           e.preventDefault();
           const b = form.querySelector("button"),
             error = form.querySelector(".error-text");
-          if (b.disabled) return;
+          if (b.disabled || token !== request || $("#member-content").getAttribute("aria-busy") === "true") return;
           b.disabled = true;
           error.textContent = "";
           try {
