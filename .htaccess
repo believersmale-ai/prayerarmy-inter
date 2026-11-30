@@ -75,3 +75,8 @@ ErrorDocument 404 /api/index.php
     Require all denied
   </IfModule>
 </FilesMatch>
+
+# Private environment files, including local overrides and backups.
+<FilesMatch "(?i)(^|\\.)env($|[.~-])">
+  Require all denied
+</FilesMatch>
