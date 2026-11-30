@@ -170,6 +170,7 @@ export async function runMemberCheckinBrowser({
     assert.notEqual(code, firstCode);
     await page.locator("[data-action=checkin-done]").click();
     await member.locator("#member-refresh").click();
+    await member.locator('#member-content[aria-busy="false"]').waitFor();
     await member.locator("[data-checkin] button:not([disabled])").waitFor();
     await member.locator("[name=code]").fill(firstCode);
     await member.locator("[data-checkin] button").click();
