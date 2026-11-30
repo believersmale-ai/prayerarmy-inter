@@ -645,6 +645,13 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
     "SELECT COUNT(*) n FROM admin_users u LEFT JOIN node_staff_profiles p ON p.user_id=CAST(u.id AS CHAR) WHERE u.is_active=1 AND COALESCE(p.role,IF(u.role='admin','owner',u.role))='owner'",
   );
   assert.equal(Number(activeOwners[0].n), 1);
+  // A role change revokes the affected account's existing sessions.
+  const revokedCookie = decisions[0].status === 200 ? cookie : backupCookie;
+  const survivingCookie = decisions[0].status === 200 ? backupCookie : cookie;
+  r = await get("/api/admin/session", { headers: { Cookie: revokedCookie } });
+  assert.equal(r.status, 401, "Demoted owner session is revoked");
+  r = await get("/api/admin/session", { headers: { Cookie: survivingCookie } });
+  assert.equal(r.status, 200, "Remaining owner session is valid");
   console.log(
     "PASS all Node content modules, moderation, concurrent votes, analytics, pages/MCP, staff roles and revocation",
   );
@@ -655,8 +662,10 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
   await start();
   r = await get("/api/settings");
   assert.equal((await r.json()).general.churchName, "Local regression");
-  r = await get("/api/admin/session", { headers: { Cookie: cookie } });
+  r = await get("/api/admin/session", { headers: { Cookie: survivingCookie } });
   assert.equal(r.status, 200, "Staff session survives process restart");
+  r = await get("/api/admin/session", { headers: { Cookie: revokedCookie } });
+  assert.equal(r.status, 401, "Revoked session stays revoked after restart");
   r = await write("prayer_requests", {
     name: "After restart",
     request: "Original form token still valid",
@@ -676,7 +685,7 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
   const secureHeaders = {
     Origin: base.replace("http:", "https:"),
     "X-Forwarded-Proto": "https",
-    Cookie: cookie,
+    Cookie: survivingCookie,
   };
   r = await get("/api/upload", { method: "POST", headers: secureHeaders });
   assert.equal(r.status, 503, "Production uploads require durable storage");
