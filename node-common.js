@@ -139,7 +139,10 @@ export function createStore(db) {
       await connection.commit();
       return result;
     } catch (error) {
-      await connection.rollback();
+      try { await connection.rollback(); } catch (rollbackError) {
+        console.error("Database rollback failed:", rollbackError.code || rollbackError.name);
+        connection.destroy();
+      }
       throw error;
     } finally {
       connection.release();
