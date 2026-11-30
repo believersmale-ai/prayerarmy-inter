@@ -13,11 +13,14 @@
             "'": "&#39;",
           })[c],
       );
-  const date = (v) =>
-    new Intl.DateTimeFormat(undefined, {
+  const date = (v) => {
+    const parsed = new Date(v);
+    if (!v || !Number.isFinite(parsed.getTime())) return 'Not available';
+    return new Intl.DateTimeFormat(undefined, {
       dateStyle: "medium",
       timeStyle: "short",
-    }).format(new Date(v));
+    }).format(parsed);
+  };
   let account = null,
     request = 0,
     serverOffset = 0,
@@ -43,6 +46,7 @@
         method,
         credentials: "same-origin",
         cache: "no-store",
+        signal: AbortSignal.timeout(20000),
         headers: body ? { "Content-Type": "application/json" } : {},
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
@@ -54,8 +58,7 @@
           "This request could not be completed. Please try again.",
       );
       e.status = r.status;
-      if (r.status === 401)
-        signedOut("Your member session has ended. Sign in again.");
+      
       throw e;
     }
     return d;
@@ -63,6 +66,7 @@
   async function load() {
     clearTimeout(timer);
     const token = ++request;
+    const drafts = new Map([...document.querySelectorAll("[data-checkin]")].map(f => [f.dataset.checkin, f.elements.code.value]));
     $("#member-content").setAttribute("aria-busy", "true");
     try {
       const d = await api("/church/dashboard");
@@ -83,12 +87,14 @@
         (a, b) => Number(b.id === selected) - Number(a.id === selected),
       );
       $("#member-content").innerHTML =
-        `<h2>Hello, ${esc(d.member.name)}.</h2><p class="muted">Upcoming services · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>${d.has_more ? '<p class="muted">Showing the next 100 services offering member check-in.</p>' : ""}${sessions.length ? `<div class="member-services">${sessions.map((s) => `<article class="member-card" data-service="${s.id}"><div><p class="eyebrow">${s.window_open ? "CHECK-IN WINDOW OPEN" : "SCHEDULED SERVICE"}</p><h2>${esc(s.title)}</h2><p class="muted">${esc(s.location || "Ask an usher for location details")}</p></div><dl><div><dt>Service starts</dt><dd>${esc(date(s.starts_at))}</dd></div><div><dt>Member check-in</dt><dd>${esc(date(s.opens_at))} – ${esc(date(s.closes_at))}</dd></div></dl>${s.checked_in ? `<div class="member-receipt" role="status"><strong>✓ You’re checked in.</strong>${s.checked_in_at ? `<br>${esc(date(s.checked_in_at))}` : ""}</div>` : ["absent", "excused"].includes(s.status) ? '<p class="muted">Staff have recorded an attendance mark. Ask an usher if you need it reviewed.</p>' : `<form data-checkin="${s.id}"><label>Code displayed at the service<input name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" pattern="[a-fA-F0-9]{8}" minlength="8" maxlength="8" aria-label="Check-in code for ${esc(s.title)}" required ${s.window_open ? "" : "disabled"}></label><p class="error-text" role="alert"></p><button class="button primary" type="submit" ${s.window_open ? "" : "disabled"}>${s.window_open ? "Check me in" : "Check-in opens at " + esc(date(s.opens_at))}</button></form>`}</article>`).join("")}</div>` : '<article class="member-card"><h2>No services offering check-in right now.</h2><p class="muted">Refresh later, or ask an usher to record your attendance.</p></article>'}<section class="member-history"><h2>Your recent attendance</h2>${d.history.length ? `<ul>${d.history.map((h) => `<li><span><strong>${esc(h.title)}</strong><small>${esc(date(h.starts_at))}</small></span><span>${esc({ present: "Present", late: "Late", absent: "Absent", excused: "Excused", unmarked: "Unmarked" }[h.status] || h.status)}</span></li>`).join("")}</ul>` : '<p class="muted">Your attendance history will appear here.</p>'}</section>`;
-      for (const form of document.querySelectorAll("[data-checkin]"))
+        `<h2>Hello, ${esc(d.member.name)}.</h2><p class="muted">Upcoming services · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>${d.has_more ? '<p class="muted">Showing the next 100 services offering member check-in.</p>' : ""}${sessions.length ? `<div class="member-services">${sessions.map((s) => `<article class="member-card" data-service="${esc(s.id)}"><div><p class="eyebrow">${s.window_open ? "CHECK-IN WINDOW OPEN" : "SCHEDULED SERVICE"}</p><h2>${esc(s.title)}</h2><p class="muted">${esc(s.location || "Ask an usher for location details")}</p></div><dl><div><dt>Service starts</dt><dd>${esc(date(s.starts_at))}</dd></div><div><dt>Member check-in</dt><dd>${esc(date(s.opens_at))} – ${esc(date(s.closes_at))}</dd></div></dl>${s.checked_in ? `<div class="member-receipt" role="status"><strong>✓ You’re checked in.</strong>${s.checked_in_at ? `<br>${esc(date(s.checked_in_at))}` : ""}</div>` : ["absent", "excused"].includes(s.status) ? '<p class="muted">Staff have recorded an attendance mark. Ask an usher if you need it reviewed.</p>' : `<form data-checkin="${esc(s.id)}"><label>Code displayed at the service<input name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" pattern="[a-fA-F0-9]{8}" minlength="8" maxlength="8" aria-label="Check-in code for ${esc(s.title)}" required ${s.window_open ? "" : "disabled"}></label><p class="error-text" role="alert"></p><button class="button primary" type="submit" ${s.window_open ? "" : "disabled"}>${s.window_open ? "Check me in" : "Check-in opens at " + esc(date(s.opens_at))}</button></form>`}</article>`).join("")}</div>` : '<article class="member-card"><h2>No services offering check-in right now.</h2><p class="muted">Refresh later, or ask an usher to record your attendance.</p></article>'}<section class="member-history"><h2>Your recent attendance</h2>${d.history.length ? `<ul>${d.history.map((h) => `<li><span><strong>${esc(h.title)}</strong><small>${esc(date(h.starts_at))}</small></span><span>${esc({ present: "Present", late: "Late", absent: "Absent", excused: "Excused", unmarked: "Unmarked" }[h.status] || h.status)}</span></li>`).join("")}</ul>` : '<p class="muted">Your attendance history will appear here.</p>'}</section>`;
+      for (const form of document.querySelectorAll("[data-checkin]")) {
+        if (drafts.has(form.dataset.checkin)) form.elements.code.value = drafts.get(form.dataset.checkin);
         form.onsubmit = async (e) => {
           e.preventDefault();
           const b = form.querySelector("button"),
             error = form.querySelector(".error-text");
+          if (b.disabled) return;
           b.disabled = true;
           error.textContent = "";
           try {
@@ -101,11 +107,13 @@
             await load();
           } catch (e) {
             if (token === request) {
-              error.textContent = e.message;
+              if (e.status === 401) { signedOut("Your member session has ended. Sign in again."); return; }
+              error.textContent = e.name === "TimeoutError" ? "Check-in confirmation timed out. Refresh to verify your attendance." : e.message;
               b.disabled = false;
             }
           }
         };
+      }
       clearTimeout(timer);
       const boundaries = d.sessions
         .flatMap((s) => [s.opens_at, s.closes_at])
@@ -119,8 +127,9 @@
           Math.min(Math.max(500, Math.min(...boundaries) + 100), 2147483000),
         );
     } catch (e) {
+      if (token !== request) return;
       if (e.status === 401) {
-        signedOut();
+        signedOut(account ? "Your member session has ended. Sign in again." : "");
         return;
       }
       if (token !== request) return;
@@ -143,6 +152,7 @@
     e.preventDefault();
     const f = e.currentTarget,
       b = f.querySelector("button");
+    if (b.disabled) return;
     b.disabled = true;
     $("#member-login-error").textContent = "";
     try {
