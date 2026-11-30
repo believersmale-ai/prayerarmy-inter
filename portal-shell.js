@@ -44,7 +44,7 @@
   refresh.textContent = "Refresh workspace";
   refresh.onclick = () => {
     if (church) document.dispatchEvent(new CustomEvent("pai:church-refresh"));
-    else location.reload();
+    else if (window.confirm('Refresh the workspace? Any unsaved changes may be lost.')) location.reload();
   };
   actions.append(find, refresh, other, member);
   bar.append(label, actions);
@@ -138,7 +138,7 @@
       e.preventDefault();
       if (items.length)
         items[
-          (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+          (index < 0 ? (e.key === "ArrowDown" ? 0 : items.length - 1) : index + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
             items.length
         ].focus();
     }
@@ -149,6 +149,7 @@
   });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (!active()) return;
       e.preventDefault();
       if (dialog.open) dialog.close();
       else if (!document.querySelector("dialog[open]")) open();
