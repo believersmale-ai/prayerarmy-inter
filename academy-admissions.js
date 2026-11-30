@@ -25,8 +25,8 @@ export function createAcademyAdmissionsRouter({db,staff}){
  publicRouter.post('/activate',async(req,res)=>{
   const token=String(req.body?.token||''),password=req.body?.password;
   if(!/^[0-9a-f]{64}$/.test(token)||typeof password!=='string'||password.length<12||password.length>128)return res.status(400).json({error:'Invalid invitation or password (minimum 12 characters)'});
-  const connection=await db.getConnection();
-  try{await connection.beginTransaction();const [invites]=await connection.execute("SELECT i.id,i.application_id,a.course_id,a.email,a.full_name,a.status FROM academy_admission_invites i JOIN academy_applications a ON a.id=i.application_id WHERE i.token_hash=? AND i.used_at IS NULL AND i.expires_at>UTC_TIMESTAMP() FOR UPDATE",[hash(token)]);
+  let connection;
+  try{connection=await db.getConnection();await connection.beginTransaction();const [invites]=await connection.execute("SELECT i.id,i.application_id,a.course_id,a.email,a.full_name,a.status FROM academy_admission_invites i JOIN academy_applications a ON a.id=i.application_id WHERE i.token_hash=? AND i.used_at IS NULL AND i.expires_at>UTC_TIMESTAMP() FOR UPDATE",[hash(token)]);
    if(!invites.length||invites[0].status!=='admitted'){await connection.rollback();return res.status(400).json({error:'Invitation invalid or expired'})}
    const a=invites[0];const [existing]=await connection.execute('SELECT id FROM public_accounts WHERE email=? FOR UPDATE',[a.email]);let accountId;
    if(existing.length){await connection.rollback();return res.status(409).json({error:'This email already has an account. Please sign in or contact Academy administration.'})}
@@ -37,7 +37,7 @@ export function createAcademyAdmissionsRouter({db,staff}){
    await connection.execute("UPDATE academy_applications SET account_id=? WHERE id=?",[accountId,a.application_id]);
    await connection.execute("UPDATE academy_admission_invites SET used_at=UTC_TIMESTAMP() WHERE id=?",[a.id]);
    await connection.commit();res.json({message:'Account activated. You can now sign in.',login:'/academy/login/student'});
-  }catch(err){await connection.rollback();console.error('Academy activation:',err.code||err.message);res.status(503).json({error:'Account activation temporarily unavailable'})}finally{connection.release()}
+  }catch(err){if(connection)await connection.rollback().catch(()=>{});console.error('Academy activation:',err.code||err.message);res.status(503).json({error:'Account activation temporarily unavailable'})}finally{connection?.release()}
  });
  adminRouter.use(staff.authorize);
  adminRouter.use((req,res,next)=>req.staff?.permissions?.includes('security')&&req.staff?.via==='account'&&req.staff?.user_id?next():res.status(403).json({error:'Personal administrator account required'}));
