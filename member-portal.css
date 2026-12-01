@@ -225,3 +225,14 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep member information readable at narrow widths and high zoom. */
+.member-card, .member-brand, .member-header nav { min-width: 0; overflow-wrap: anywhere; }
+.member-card :is(input, select, textarea, button) { max-width: 100%; }
+.member-header nav { flex-wrap: wrap; }
+.member-card :is(button, input, select, textarea):focus-visible,
+.member-header a:focus-visible { outline: 3px solid #9a762e; outline-offset: 3px; }
+@media (max-width: 360px) {
+  #member-main { padding-inline: 14px; }
+  .member-card { padding: 16px; }
+}
