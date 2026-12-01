@@ -84,16 +84,20 @@
   const hint = document.createElement("p");
   hint.textContent =
     "Ctrl / ⌘ K to open · ↑ ↓ to move · Enter to select · Esc to close";
+  const status = document.createElement("p");
+  status.className = "portal-command-status";
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
   const results = document.createElement("div");
   results.className = "portal-command-results";
-  dialog.append(heading, search, hint, results);
+  dialog.append(heading, search, hint, status, results);
   document.body.append(dialog);
   const buttons = () =>
     [
       ...root.querySelectorAll(
         church ? "#church-nav [data-view]" : ".sidebar-btn[data-view]",
       ),
-    ].filter((b) => (church ? !b.hidden : b.style.display !== "none"));
+    ].filter((b) => !b.disabled && !b.closest("[hidden], [inert], [aria-hidden=true]") && getComputedStyle(b).display !== "none" && getComputedStyle(b).visibility !== "hidden");
   function render() {
     results.replaceChildren();
     const term = search.value.trim().toLowerCase();
@@ -106,11 +110,13 @@
       b.textContent = name;
       b.onclick = () => {
         dialog.close();
-        original.click();
+        if (active() && buttons().includes(original)) original.click();
       };
       results.append(b);
     }
-    if (!results.children.length) {
+    const count = results.children.length;
+    status.textContent = `${count} ${count === 1 ? "tool" : "tools"} available`;
+    if (!count) {
       const empty = document.createElement("p");
       empty.textContent = "No tools match your search. Try another name.";
       results.append(empty);
@@ -123,6 +129,12 @@
     if (!dialog.open) dialog.showModal();
     search.focus();
   }
+  dialog.addEventListener("close", () => {
+    results.replaceChildren();
+    search.value = "";
+    status.textContent = "";
+    if (active()) find.focus();
+  });
   close.onclick = () => dialog.close();
   find.onclick = open;
   search.oninput = render;
