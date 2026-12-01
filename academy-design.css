@@ -32,3 +32,14 @@ fieldset label:has(input:checked){border-color:#8aabca;background:#eff6fc}
 @media print{header{background:#fff!important;color:#000!important}body{background:#fff!important}.academy-topnav,button{display:none!important}section{box-shadow:none;break-inside:avoid}}
 
 .academy-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 24px}.academy-metric{background:#f7f9fb;border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:4px}.academy-metric strong{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;color:var(--navy)}.academy-metric span{font-size:.88rem;color:var(--muted);font-weight:600}@media(max-width:700px){.academy-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:380px){.academy-metrics{grid-template-columns:1fr}}
+
+/* Accessible learning workspace refinements using the existing palette. */
+main section { overflow-wrap: anywhere; }
+main :is(button, input, select, textarea) { max-width: 100%; }
+main :is(input, select, textarea) { scroll-margin-block: 24px; }
+@media (pointer: coarse) {
+  main :is(button, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden])) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+}
