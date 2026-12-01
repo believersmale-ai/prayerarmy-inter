@@ -30,3 +30,8 @@
 .ux-activity-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid #303b50;padding:12px 0;color:#e8edf5;font-size:12px}
 .ux-activity-list time{font-size:11px;color:#aebbd0;white-space:nowrap}
 @media(max-width:650px){.ux-activity-list li{align-items:flex-start;flex-direction:column;gap:3px}}
+
+/* Keep permission-filtered shortcuts hidden even with flex layout. */
+.ux-task[hidden]{display:none!important}
+.ux-task{min-height:56px;overflow-wrap:anywhere}
+.ux-task:focus-visible{outline:2px solid #d4af37}
