@@ -218,3 +218,18 @@
     margin: 30px 0;
   }
 }
+
+/* Shared workspace refinements; retain the existing navy and gold identity. */
+.portal-tools { gap: 16px; }
+.portal-button { min-height: 44px; transition: background-color .15s ease, border-color .15s ease; }
+.portal-command { max-height: min(80vh, 80dvh); overflow: auto; }
+.portal-command-status { font-weight: 650 !important; }
+.portal-command-item { overflow-wrap: anywhere; }
+.portal-offline[hidden] { display: none !important; }
+.portal-tool-actions > * { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .portal-button, .portal-command-item { transition: none; }
+}
+@media (max-width: 360px) {
+  .portal-tool-actions { grid-template-columns: minmax(0, 1fr); }
+}
