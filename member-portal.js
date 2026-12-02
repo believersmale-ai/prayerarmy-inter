@@ -24,7 +24,8 @@
   let account = null,
     request = 0,
     serverOffset = 0,
-    timer;
+    timer,
+    signingOut = false;
   const selected = new URLSearchParams(location.search).get("session");
   const message = (text) => {
     $("#member-message").textContent = text;
@@ -64,6 +65,7 @@
     return d;
   }
   async function load() {
+    if (signingOut) return;
     clearTimeout(timer);
     const token = ++request;
     const drafts = new Map([...document.querySelectorAll("[data-checkin]")].map(f => [f.dataset.checkin, f.elements.code.value]));
@@ -152,7 +154,7 @@
     e.preventDefault();
     const f = e.currentTarget,
       b = f.querySelector("button");
-    if (b.disabled) return;
+    if (b.disabled || signingOut) return;
     b.disabled = true;
     $("#member-login-error").textContent = "";
     try {
@@ -169,11 +171,22 @@
     }
   };
   $("#member-logout").onclick = async () => {
+    if (signingOut) return;
+    signingOut = true;
+    const button = $("#member-logout");
+    button.disabled = true;
+    request++;
+    clearTimeout(timer);
     try {
       await api("/logout", "POST", {});
       signedOut();
     } catch (e) {
-      message(e.message);
+      signingOut = false;
+      await load();
+      message("Sign-out could not be confirmed. " + e.message);
+    } finally {
+      signingOut = false;
+      button.disabled = false;
     }
   };
   $("#member-refresh").onclick = () => load();
