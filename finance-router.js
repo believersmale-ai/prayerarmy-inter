@@ -30,6 +30,13 @@ export function createFinanceRouter(db,staff) {
   const [rows]=await db.execute('SELECT id,receipt_reference,direction,category,amount_pesewas,currency,payment_method,transaction_date,status,created_by,reviewed_by FROM church_finance_transactions'+where+' ORDER BY transaction_date DESC,id DESC LIMIT 50 OFFSET '+((page-1)*50),args);
   res.json({page,transactions:rows.map(({amount_pesewas,...row})=>({...row,amount:formatGhs(BigInt(amount_pesewas))}))});
  }));
+ router.get('/transactions/:id/document',permit('finance_view'),route(async(req,res)=>{
+  check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id),400,'Invalid transaction ID');
+  const [rows]=await db.execute("SELECT receipt_reference,direction,category,amount_pesewas,currency,payment_method,DATE_FORMAT(transaction_date,'%Y-%m-%d') AS transaction_date,reviewed_at,status FROM church_finance_transactions WHERE id=? AND status='approved'",[req.params.id]);
+  check(rows.length===1,404,'Approved financial document unavailable');
+  const {amount_pesewas,...record}=rows[0];
+  res.json({...record,amount:formatGhs(BigInt(amount_pesewas)),document_type:record.direction==='income'?'Contribution receipt':'Expenditure voucher'});
+ }));
  router.post('/transactions',permit('finance_record'),route(async(req,res)=>{
   res.status(201).json(await service.record(identity(req),req.body));
  }));
