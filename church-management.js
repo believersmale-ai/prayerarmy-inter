@@ -246,6 +246,10 @@ export function createChurchManagement(store, staff) {
             "SELECT s.*,COALESCE(a.present,0) present,COALESCE(a.late,0) late FROM church_sessions s LEFT JOIN (SELECT session_id,SUM(status='present') present,SUM(status='late') late FROM church_attendance GROUP BY session_id) a ON a.session_id=s.id WHERE s.state<>'cancelled' ORDER BY s.starts_at DESC LIMIT 6",
           )
         ).map(view);
+      if(req.staff.permissions.includes("reports")){
+        const months=await query("SELECT DATE_FORMAT(s.starts_at,'%Y-%m') AS month,COUNT(DISTINCT s.id) AS sessions,COALESCE(SUM(a.status IN ('present','late')),0) AS attendance FROM church_sessions s LEFT JOIN church_attendance a ON a.session_id=s.id WHERE s.state='closed' AND s.starts_at>=DATE_SUB(DATE_FORMAT(UTC_DATE(),'%Y-%m-01'),INTERVAL 5 MONTH) AND s.starts_at<DATE_ADD(DATE_FORMAT(UTC_DATE(),'%Y-%m-01'),INTERVAL 1 MONTH) GROUP BY DATE_FORMAT(s.starts_at,'%Y-%m') ORDER BY month");
+        out.leadership={months:months.map(r=>({month:r.month,sessions:count(r.sessions),attendance:count(r.attendance)}))};
+      }
       res.json(out);
     }),
   );
