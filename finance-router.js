@@ -37,6 +37,15 @@ export function createFinanceRouter(db,staff) {
   const [rows]=await db.execute("SELECT p.id,p.member_id,p.purpose,p.amount_pesewas,p.pledged_date,p.due_date,p.cancelled_at,CAST(COALESCE((SELECT SUM(a.amount_pesewas) FROM church_finance_pledge_allocations a JOIN church_finance_transactions t ON t.id=a.transaction_id WHERE a.pledge_id=p.id AND t.status='approved'),0) AS CHAR) AS fulfilled FROM church_finance_pledges p ORDER BY p.pledged_date DESC,p.id DESC LIMIT 50 OFFSET "+((page-1)*50));
   res.json({page,pledges:rows.map(({amount_pesewas,fulfilled,...r})=>({...r,amount:formatGhs(BigInt(amount_pesewas)),fulfilled:formatGhs(BigInt(fulfilled)),outstanding:formatGhs(BigInt(amount_pesewas)-BigInt(fulfilled))}))});
  }));
+ router.get('/reports/period',permit('finance_view'),route(async(req,res)=>{
+  const valid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&v.slice(0,4)>='1900'&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+  const {from,to}=req.query;
+  check(valid(from)&&valid(to)&&from<=to&&(Date.parse(to)-Date.parse(from))/86400000<=366,400,'Choose a valid reporting period of up to 367 days');
+  const [rows]=await db.execute("SELECT direction,category,COUNT(*) AS count,CAST(SUM(amount_pesewas) AS CHAR) AS total FROM church_finance_transactions WHERE status='approved' AND transaction_date BETWEEN ? AND ? GROUP BY direction,category ORDER BY direction,category",[from,to]);
+  const sum=direction=>rows.filter(r=>r.direction===direction).reduce((n,r)=>n+BigInt(r.total),0n);
+  const income=sum('income'),expense=sum('expense');
+  res.json({from,to,currency:'GHS',income:formatGhs(income),expense:formatGhs(expense),net:formatGhs(income-expense),categories:rows.map(({total,...r})=>({...r,count:Number(r.count),amount:formatGhs(BigInt(total))}))});
+ }));
  router.get('/summary',permit('finance_view'),route(async(req,res)=>{
   const [rows]=await db.execute("SELECT direction,status,COUNT(*) AS count,CAST(SUM(amount_pesewas) AS CHAR) AS total FROM church_finance_transactions GROUP BY direction,status");
   const sum=(direction,status)=>BigInt(rows.find(r=>r.direction===direction&&r.status===status)?.total||'0');
