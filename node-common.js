@@ -159,10 +159,9 @@ export function createStore(db) {
       .map((s) => s.trim())
       .filter(Boolean))
       await db.query(sql);
-    const staffRole = (await describe("node_staff_profiles", true)).find(c => c.COLUMN_NAME === "role");
-    if (staffRole && /^varchar\((?:[1-9]|[12][0-9]|3[01])\)$/i.test(staffRole.COLUMN_TYPE || "")) {
+    const [staffRole] = await query("SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='node_staff_profiles' AND COLUMN_NAME='role'");
+    if (staffRole?.DATA_TYPE === "varchar" && Number(staffRole.CHARACTER_MAXIMUM_LENGTH) < 32) {
       await db.query("ALTER TABLE node_staff_profiles MODIFY COLUMN role VARCHAR(32) NOT NULL");
-      await describe("node_staff_profiles", true);
     }
     for (const [table, fields] of Object.entries(additions)) {
       const schema = await describe(table);
