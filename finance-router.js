@@ -1,0 +1,35 @@
+import {Router} from 'express';
+import {check,route} from './node-common.js';
+import {sameOrigin} from './node-auth.js';
+import {createFinanceService} from './finance-service.js';
+import {formatGhs} from './finance-money.js';
+
+export function createFinanceRouter(db,staff) {
+ const router=Router(), service=createFinanceService(db);
+ router.use((req,res,next)=>{
+  res.set('Cache-Control','no-store');
+  if(process.env.PAI_FINANCE_ENABLED!=='true') return res.status(404).json({error:'Not found'});
+  next();
+ });
+ router.use(staff.authorize);
+ router.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
+ const permit=permission=>route(async(req,res,next)=>{staff.allowed(req,permission);next()});
+ const identity=req=>({id:req.staff.user_id,permissions:req.staff.permissions});
+ router.get('/transactions',permit('finance_view'),route(async(req,res)=>{
+  const page=Number(req.query.page??1);
+  check(Number.isSafeInteger(page)&&page>=1&&page<=10000,400,'Invalid page');
+  const status=req.query.status;
+  check(status===undefined||['pending','approved','rejected','voided'].includes(status),400,'Invalid status');
+  const where=status?' WHERE status=?':'', args=status?[status]:[];
+  const [rows]=await db.execute('SELECT id,receipt_reference,direction,category,amount_pesewas,currency,payment_method,transaction_date,status,created_by,reviewed_by FROM church_finance_transactions'+where+' ORDER BY transaction_date DESC,id DESC LIMIT 50 OFFSET '+((page-1)*50),args);
+  res.json({page,transactions:rows.map(({amount_pesewas,...row})=>({...row,amount:formatGhs(BigInt(amount_pesewas))}))});
+ }));
+ router.post('/transactions',permit('finance_record'),route(async(req,res)=>{
+  res.status(201).json(await service.record(identity(req),req.body));
+ }));
+ router.post('/transactions/:id/review',permit('finance_review'),route(async(req,res)=>{
+  check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id),400,'Invalid transaction ID');
+  res.json(await service.review(identity(req),req.params.id,req.body?.decision,req.body?.reason));
+ }));
+ return router;
+}
