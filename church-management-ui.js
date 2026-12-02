@@ -298,7 +298,7 @@
       return;
     state.pending.clear();
     state.view = view;
-    request++;
+    const navigationToken = ++request;
     status("");
     const [title, description] = titles[view];
     $("#breadcrumb").textContent =
@@ -337,7 +337,7 @@
       else if (view === "volunteers") await volunteers();
       else if (view === "shift") await shiftDetail();
     } catch (e) {
-      if (state.me) {
+      if (state.me && navigationToken === request) {
         status(e.message);
         $("#page-content").innerHTML = empty(
           "Could not load records",
@@ -346,7 +346,7 @@
         );
       }
     } finally {
-      $("#page-content").setAttribute("aria-busy", "false");
+      if (navigationToken === request) $("#page-content").setAttribute("aria-busy", "false");
     }
   }
   async function refresh() {
