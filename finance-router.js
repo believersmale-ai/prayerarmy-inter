@@ -15,6 +15,12 @@ export function createFinanceRouter(db,staff) {
  router.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
  const permit=permission=>route(async(req,res,next)=>{staff.allowed(req,permission);next()});
  const identity=req=>({id:req.staff.user_id,permissions:req.staff.permissions});
+ router.get('/summary',permit('finance_view'),route(async(req,res)=>{
+  const [rows]=await db.execute("SELECT direction,status,COUNT(*) AS count,CAST(SUM(amount_pesewas) AS CHAR) AS total FROM church_finance_transactions GROUP BY direction,status");
+  const sum=(direction,status)=>BigInt(rows.find(r=>r.direction===direction&&r.status===status)?.total||'0');
+  const income=sum('income','approved'), expense=sum('expense','approved');
+  res.json({income:formatGhs(income),expense:formatGhs(expense),net:formatGhs(income-expense),pending:rows.filter(r=>r.status==='pending').reduce((n,r)=>n+Number(r.count),0)});
+ }));
  router.get('/transactions',permit('finance_view'),route(async(req,res)=>{
   const page=Number(req.query.page??1);
   check(Number.isSafeInteger(page)&&page>=1&&page<=10000,400,'Invalid page');
