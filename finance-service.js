@@ -53,6 +53,19 @@ export function createFinanceService(db) {
    check(rows.length===1,404,'Transaction unavailable');
    check(rows[0].created_by!==who,403,'An independent officer must review this transaction');
    check(rows[0].status==='pending',409,'Transaction has already been reviewed');
+   if(decision==='approved'){
+    const [allocations]=await conn.execute('SELECT fund_id FROM church_finance_fund_transactions WHERE transaction_id=?',[id]);
+    if(allocations.length){
+     const fundId=allocations[0].fund_id;
+     const [funds]=await conn.execute('SELECT restricted FROM church_finance_funds WHERE id=? FOR UPDATE',[fundId]);
+     check(funds.length===1,409,'Designated fund unavailable');
+     const [transaction]=await conn.execute('SELECT direction,CAST(amount_pesewas AS CHAR) AS amount FROM church_finance_transactions WHERE id=?',[id]);
+     if(Number(funds[0].restricted)===1&&transaction[0].direction==='expense'){
+      const [totals]=await conn.execute("SELECT CAST(COALESCE(SUM(CASE WHEN t.direction='income' THEN t.amount_pesewas ELSE -CAST(t.amount_pesewas AS DECIMAL(30,0)) END),0) AS CHAR) AS balance FROM church_finance_fund_transactions a JOIN church_finance_transactions t ON t.id=a.transaction_id WHERE a.fund_id=? AND t.status='approved'",[fundId]);
+      check(BigInt(totals[0].balance)>=BigInt(transaction[0].amount),409,'Insufficient approved restricted fund balance');
+     }
+    }
+   }
    await conn.execute('UPDATE church_finance_transactions SET status=?,reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=?',[decision,who,id]);
    await conn.execute('INSERT INTO church_finance_activity(transaction_id,actor_id,action,reason) VALUES (?,?,?,?)',[id,who,decision,note]);
    return {id,status:decision};
