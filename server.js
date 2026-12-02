@@ -645,7 +645,7 @@ async function startServer() {
     for(const statement of mediaSchema.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
     await church.initialize();
     if(process.env.PAI_FINANCE_ENABLED==='true'){
-      for(const file of ['012_church_finance.sql','013_church_finance_pledges.sql','014_church_finance_budgets.sql']){
+      for(const file of ['012_church_finance.sql','013_church_finance_pledges.sql','014_church_finance_budgets.sql','015_church_finance_funds.sql']){
         const sql=fs.readFileSync(path.join(__dirname,'migrations',file),'utf8');
         for(const statement of sql.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
       }
