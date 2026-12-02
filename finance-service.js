@@ -28,11 +28,14 @@ export function createFinanceService(db) {
   const external=optional(input.external_reference,190), description=optional(input.description,500);
   const member=input.member_id || null;
   check(member===null || (typeof member==='string' && /^[0-9a-f-]{36}$/i.test(member)),400,'Invalid member ID');
+  const fund=input.fund_id||null;
+  check(fund===null||(typeof fund==='string'&&/^[0-9a-f-]{36}$/i.test(fund)),400,'Invalid fund ID');
   const id=randomUUID(), receipt='PAI-'+id;
   try {
    return await store.transaction(async conn=>{
     if(member){const [rows]=await conn.execute('SELECT id FROM church_members WHERE id=? AND archived_at IS NULL',[member]);check(rows.length===1,400,'Member unavailable')}
     await conn.execute('INSERT INTO church_finance_transactions(id,receipt_reference,idempotency_key,direction,category,amount_pesewas,payment_method,external_reference,member_id,description,transaction_date,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[id,receipt,key,direction,category,amount,method,external,member,description,date,who]);
+    if(fund){const [funds]=await conn.execute('SELECT id FROM church_finance_funds WHERE id=?',[fund]);check(funds.length===1,400,'Fund unavailable');await conn.execute('INSERT INTO church_finance_fund_transactions(transaction_id,fund_id) VALUES (?,?)',[id,fund])}
     await conn.execute("INSERT INTO church_finance_activity(transaction_id,actor_id,action) VALUES (?,?,'created')",[id,who]);
     return {id,receipt_reference:receipt,status:'pending'};
    });
