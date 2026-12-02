@@ -159,6 +159,11 @@ export function createStore(db) {
       .map((s) => s.trim())
       .filter(Boolean))
       await db.query(sql);
+    const staffRole = (await describe("node_staff_profiles", true)).find(c => c.COLUMN_NAME === "role");
+    if (staffRole && /^varchar\((?:[1-9]|[12][0-9]|3[01])\)$/i.test(staffRole.COLUMN_TYPE || "")) {
+      await db.query("ALTER TABLE node_staff_profiles MODIFY COLUMN role VARCHAR(32) NOT NULL");
+      await describe("node_staff_profiles", true);
+    }
     for (const [table, fields] of Object.entries(additions)) {
       const schema = await describe(table);
       for (const [field, ddl] of Object.entries(fields))
