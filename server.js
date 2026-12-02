@@ -23,6 +23,7 @@ import { registerMediaPosts } from './media-posts.js';
 import { registerBundledMediaVisibility } from './bundled-media-visibility.js';
 import { registerPages } from './node-pages.js';
 import { createChurchManagement } from './church-management.js';
+import { createFinanceRouter } from './finance-router.js';
 import { createAcademyStaffRouter } from './academy-staff.js';
 import { createAcademyAdmissionsRouter } from './academy-admissions.js';
 import { createAcademyInstructorRouter } from './academy-instructors.js';
@@ -108,6 +109,7 @@ const pages = registerPages(app, { content, store, root: __dirname, uploadsDir: 
 content.register(app);
 const church = createChurchManagement(store, staff);
 app.use('/api/church', church.router);
+app.use('/api/finance', createFinanceRouter(db, staff));
 app.use('/api/academy/staff', createAcademyStaffRouter({db,staff}));
 const admissions=createAcademyAdmissionsRouter({db,staff});
 app.use('/api/academy/admissions',admissions.publicRouter);
