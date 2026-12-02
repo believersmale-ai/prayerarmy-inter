@@ -3,9 +3,11 @@ import {check,route} from './node-common.js';
 import {sameOrigin} from './node-auth.js';
 import {createFinanceService} from './finance-service.js';
 import {createPledgeService} from './finance-pledges.js';
+import {createBudgetService} from './finance-budgets.js';
 import {formatGhs} from './finance-money.js';
 
 export function createFinanceRouter(db,staff) {
+ const budgets=createBudgetService(db);
  const router=Router(), service=createFinanceService(db), pledges=createPledgeService(db);
  router.use((req,res,next)=>{
   res.set('Cache-Control','no-store');
@@ -16,6 +18,12 @@ export function createFinanceRouter(db,staff) {
  router.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
  const permit=permission=>route(async(req,res,next)=>{staff.allowed(req,permission);next()});
  const identity=req=>({id:req.staff.user_id,permissions:req.staff.permissions});
+ router.get('/budgets',permit('finance_view'),route(async(req,res)=>res.json(await budgets.list(identity(req),Number(req.query.year),Number(req.query.month??0)))));
+ router.post('/budgets',permit('finance_record'),route(async(req,res)=>res.status(201).json(await budgets.create(identity(req),req.body))));
+ router.post('/budgets/:id/review',permit('finance_review'),route(async(req,res)=>{
+  check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id),400,'Invalid budget ID');
+  res.json(await budgets.review(identity(req),req.params.id,req.body?.decision));
+ }));
  router.get('/members',permit('finance_view'),route(async(req,res)=>{
   const search=typeof req.query.search==='string'?req.query.search.trim().slice(0,100):'';
   check(search.length>=2,400,'Enter at least two characters');
