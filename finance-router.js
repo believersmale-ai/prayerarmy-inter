@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {Router} from 'express';
 import {check,route} from './node-common.js';
 import {sameOrigin} from './node-auth.js';
@@ -18,6 +19,17 @@ export function createFinanceRouter(db,staff) {
  router.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
  const permit=permission=>route(async(req,res,next)=>{staff.allowed(req,permission);next()});
  const identity=req=>({id:req.staff.user_id,permissions:req.staff.permissions});
+ router.get('/funds',permit('finance_view'),route(async(req,res)=>{
+  const [rows]=await db.execute("SELECT f.id,f.name,f.purpose,f.restricted,CAST(COALESCE(SUM(CASE WHEN t.status='approved' AND t.direction='income' THEN t.amount_pesewas ELSE 0 END),0) AS CHAR) AS income,CAST(COALESCE(SUM(CASE WHEN t.status='approved' AND t.direction='expense' THEN t.amount_pesewas ELSE 0 END),0) AS CHAR) AS expense FROM church_finance_funds f LEFT JOIN church_finance_fund_transactions a ON a.fund_id=f.id LEFT JOIN church_finance_transactions t ON t.id=a.transaction_id GROUP BY f.id,f.name,f.purpose,f.restricted ORDER BY f.name");
+  res.json({funds:rows.map(({income,expense,...f})=>({...f,income:formatGhs(BigInt(income)),expense:formatGhs(BigInt(expense)),balance:formatGhs(BigInt(income)-BigInt(expense))}))});
+ }));
+ router.post('/funds',permit('finance_record'),route(async(req,res)=>{
+  const {name,purpose,restricted}=req.body||{};
+  check(typeof name==='string'&&name.trim().length>0&&name.trim().length<=120&&typeof purpose==='string'&&purpose.trim().length>0&&purpose.trim().length<=500&&typeof restricted==='boolean',400,'Invalid fund details');
+  const id=randomUUID();
+  try{await db.execute('INSERT INTO church_finance_funds(id,name,purpose,restricted,created_by) VALUES (?,?,?,?,?)',[id,name.trim(),purpose.trim(),restricted?1:0,req.staff.user_id])}catch(e){if(e.code==='ER_DUP_ENTRY')check(false,409,'Fund name already exists');throw e}
+  res.status(201).json({id});
+ }));
  router.get('/budgets',permit('finance_view'),route(async(req,res)=>res.json(await budgets.list(identity(req),Number(req.query.year),Number(req.query.month??0)))));
  router.post('/budgets',permit('finance_record'),route(async(req,res)=>res.status(201).json(await budgets.create(identity(req),req.body))));
  router.post('/budgets/:id/review',permit('finance_review'),route(async(req,res)=>{
