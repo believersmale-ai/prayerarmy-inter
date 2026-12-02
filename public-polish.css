@@ -55,3 +55,24 @@ footer a,.nav a{transition:color .2s ease,background-color .2s ease}
 .mp-public-grid img,.mp-public-grid video{display:block;width:100%;max-width:100%;height:auto}
 .mp-public-grid figcaption{overflow-wrap:anywhere}
 .mp-public[hidden]{display:none!important}
+
+/* Visitor experience: preserve content and the existing brand palette. */
+.hero-actions .btn { overflow-wrap: anywhere; white-space: normal; }
+#messages-search, #site-search-input { min-width: 0; max-width: 100%; font-size: 16px; }
+.site-search { max-height: min(85vh, 85dvh); overflow: auto; }
+.ss-results { overflow-wrap: anywhere; }
+main :is(.sermon-grid,.events-grid,.quick-grid) > * { overflow-wrap: anywhere; }
+.site-header :is(a,button):focus-visible,
+main :is(a,button,input,select,textarea):focus-visible,
+.site-search :is(a,button,input):focus-visible { outline: 3px solid #b48a3b; outline-offset: 3px; }
+@media (pointer: coarse) {
+ .header-search,.menu-toggle,.ss-close { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 360px) {
+ .hero-actions { align-items: stretch; flex-direction: column; }
+ .hero-actions .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+ html { scroll-behavior: auto !important; }
+ footer a,.nav a { transition: none; }
+}
