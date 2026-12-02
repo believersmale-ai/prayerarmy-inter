@@ -110,6 +110,8 @@ content.register(app);
 const church = createChurchManagement(store, staff);
 app.use('/api/church', church.router);
 app.use('/api/finance', createFinanceRouter(db, staff));
+app.get(['/finance','/finance/'], (req,res)=>process.env.PAI_FINANCE_ENABLED==='true'?res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'finance.html')):res.sendStatus(404));
+for(const file of ['finance.css','finance-ui.js']) app.get('/'+file,(req,res)=>res.sendFile(path.join(__dirname,file)));
 app.use('/api/academy/staff', createAcademyStaffRouter({db,staff}));
 const admissions=createAcademyAdmissionsRouter({db,staff});
 app.use('/api/academy/admissions',admissions.publicRouter);
