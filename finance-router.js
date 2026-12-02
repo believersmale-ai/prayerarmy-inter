@@ -15,6 +15,20 @@ export function createFinanceRouter(db,staff) {
  router.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
  const permit=permission=>route(async(req,res,next)=>{staff.allowed(req,permission);next()});
  const identity=req=>({id:req.staff.user_id,permissions:req.staff.permissions});
+ router.get('/members',permit('finance_view'),route(async(req,res)=>{
+  const search=typeof req.query.search==='string'?req.query.search.trim().slice(0,100):'';
+  check(search.length>=2,400,'Enter at least two characters');
+  const [rows]=await db.execute("SELECT id,first_name,last_name FROM church_members WHERE archived_at IS NULL AND (LOCATE(?,first_name)>0 OR LOCATE(?,last_name)>0 OR id=?) ORDER BY last_name,first_name,id LIMIT 30",[search,search,search]);
+  res.json({members:rows});
+ }));
+ router.get('/members/:id/contributions',permit('finance_view'),route(async(req,res)=>{
+  check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id),400,'Invalid member ID');
+  const page=Number(req.query.page??1);
+  check(Number.isSafeInteger(page)&&page>=1&&page<=10000,400,'Invalid page');
+  const [totals]=await db.execute("SELECT CAST(COALESCE(SUM(amount_pesewas),0) AS CHAR) AS total FROM church_finance_transactions WHERE member_id=? AND direction='income' AND status='approved'",[req.params.id]);
+  const [rows]=await db.execute("SELECT receipt_reference,category,amount_pesewas,DATE_FORMAT(transaction_date,'%Y-%m-%d') AS transaction_date FROM church_finance_transactions WHERE member_id=? AND direction='income' AND status='approved' ORDER BY transaction_date DESC,id DESC LIMIT 50 OFFSET "+((page-1)*50),[req.params.id]);
+  res.json({page,total:formatGhs(BigInt(totals[0].total)),contributions:rows.map(({amount_pesewas,...row})=>({...row,amount:formatGhs(BigInt(amount_pesewas))}))});
+ }));
  router.get('/summary',permit('finance_view'),route(async(req,res)=>{
   const [rows]=await db.execute("SELECT direction,status,COUNT(*) AS count,CAST(SUM(amount_pesewas) AS CHAR) AS total FROM church_finance_transactions GROUP BY direction,status");
   const sum=(direction,status)=>BigInt(rows.find(r=>r.direction===direction&&r.status===status)?.total||'0');
