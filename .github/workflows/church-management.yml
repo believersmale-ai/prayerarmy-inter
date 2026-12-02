@@ -2,6 +2,8 @@ name: Church management checks
 on:
   pull_request:
     paths:
+      - "finance*"
+      - "academy*.html"
       - "academy-*.js"
       - "public-*.js"
       - "public-*.css"
