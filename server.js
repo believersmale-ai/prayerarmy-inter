@@ -1,3 +1,4 @@
+import {mountGiving} from './finance-giving-router.js';
 // Prayer Army International — Node.js/MySQL host.
 //
 // Serves the public site, content modules, staff dashboard and public-account API.
@@ -98,6 +99,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 let backendReady = false;
 
+mountGiving(app,db,__dirname,path);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -645,7 +647,7 @@ async function startServer() {
     for(const statement of mediaSchema.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
     await church.initialize();
     if(process.env.PAI_FINANCE_ENABLED==='true'){
-      for(const file of ['012_church_finance.sql','013_church_finance_pledges.sql','014_church_finance_budgets.sql','015_church_finance_funds.sql']){
+      for(const file of ['012_church_finance.sql','013_church_finance_pledges.sql','014_church_finance_budgets.sql','015_church_finance_funds.sql','016_church_finance_giving.sql']){
         const sql=fs.readFileSync(path.join(__dirname,'migrations',file),'utf8');
         for(const statement of sql.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
       }
