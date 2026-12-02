@@ -286,7 +286,7 @@ const btnLogout = $('#btn-logout');
 let me = null;               // who is signed in: { role, email, name, via, permissions }
 let legacyEnabled = true;    // is the shared passkey still switched on?
 const can = (perm) => !!me && me.permissions.includes(perm);
-const ROLE_LABEL = { owner: 'System admin', editor: 'Editor', media: 'Media', care: 'Pastoral care', registrar: 'Church registrar', usher: 'Attendance usher' };
+const ROLE_LABEL = { owner: 'System admin', editor: 'Editor', media: 'Media', care: 'Pastoral care', registrar: 'Church registrar', usher: 'Attendance usher', finance_officer: 'Finance officer', finance_reviewer: 'Finance reviewer', finance_auditor: 'Finance auditor' };
 
 let authMode = 'account';
 const setAuthMode = (mode) => {
@@ -377,7 +377,7 @@ const applyRoleUI = () => {
   if(academyCard)academyCard.hidden=!isNodeAdminSession()||!can('security');
   const churchLink=document.getElementById('church-management-link');
   if(churchLink)churchLink.hidden=!isNodeAdminSession()||!me.permissions.some(p=>['members','attendance','reports'].includes(p));
-  $$('#team-role option').forEach(o=>{if(['registrar','usher'].includes(o.value)){o.hidden=!isNodeAdminSession();o.disabled=!isNodeAdminSession();}});
+  $$('#team-role option').forEach(o=>{if(['registrar','usher','finance_officer','finance_reviewer','finance_auditor'].includes(o.value)){o.hidden=!isNodeAdminSession();o.disabled=!isNodeAdminSession();}});
   renderAccountCard();
 };
 
@@ -2700,6 +2700,9 @@ const ROLE_HELP = {
   media: 'Pictures, videos, audio and the sermon archive only.',
   care: 'Private prayer requests, new visitors and volunteers, testimonies and the prayer wall only.',
   registrar: 'Member directory, households, ministries, small groups, volunteer scheduling, attendance sessions and reports.',
+  finance_officer: 'Record and view financial transactions.',
+  finance_reviewer: 'Review and view financial transactions independently.',
+  finance_auditor: 'Read-only financial transaction access.',
   usher: 'Attendance registers and check-in only. No member contact details or directory exports.'
 };
 const showRoleHelp = () => { const el = $('#team-role-help'); if (el) el.textContent = ROLE_HELP[$('#team-role').value] || ''; };
@@ -2732,7 +2735,7 @@ const loadTeam = async () => {
         </div>
         <div>
           <select class="team-role-select" data-id="${u.user_id}" aria-label="Role for ${escapeAdminHtml(u.email)}">
-            ${Object.keys(ROLE_LABEL).filter(r=>isNodeAdminSession()||!['registrar','usher'].includes(r)).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}
+            ${Object.keys(ROLE_LABEL).filter(r=>isNodeAdminSession()||!['registrar','usher','finance_officer','finance_reviewer','finance_auditor'].includes(r)).map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}
           </select>
         </div>
         <div class="team-actions">

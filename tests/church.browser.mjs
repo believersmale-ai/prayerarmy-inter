@@ -1,3 +1,4 @@
+import { runFinanceBrowser } from "./finance.browser.mjs";
 import { runMemberCheckinBrowser } from "./member-checkin.browser.mjs";
 import { runVolunteerBrowser } from "./volunteers.browser.mjs";
 import assert from "node:assert/strict";
@@ -42,6 +43,7 @@ try {
       ADMIN_FORCE_RESET: "",
       ADMIN_PASSKEY: "",
       PAI_DATA_DIR: "",
+      PAI_FINANCE_ENABLED: "true",
       PAI_PUBLIC_ACCOUNTS_ENABLED: "true",
       PAI_PUBLIC_REGISTRATION_ENABLED: "false",
     },
@@ -410,6 +412,7 @@ try {
       headers: { Origin: base },
       data: { ...unsafeMember, first_name: "Kofi", last_name: "Owusu" },
     });
+  await runFinanceBrowser({browser,context,base});
   await nav("overview");
   if (process.env.PAI_BROWSER_SCREENSHOT)
     await page.screenshot({

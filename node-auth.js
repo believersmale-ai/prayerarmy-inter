@@ -34,6 +34,9 @@ export const PERMISSIONS = {
   care: ["care"],
   registrar: ["members", "attendance", "attendance_manage", "reports"],
   usher: ["attendance"],
+  finance_officer: ["finance_view", "finance_record"],
+  finance_reviewer: ["finance_view", "finance_review"],
+  finance_auditor: ["finance_view"],
 };
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString("hex");

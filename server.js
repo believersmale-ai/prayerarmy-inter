@@ -23,6 +23,7 @@ import { registerMediaPosts } from './media-posts.js';
 import { registerBundledMediaVisibility } from './bundled-media-visibility.js';
 import { registerPages } from './node-pages.js';
 import { createChurchManagement } from './church-management.js';
+import { createFinanceRouter } from './finance-router.js';
 import { createAcademyStaffRouter } from './academy-staff.js';
 import { createAcademyAdmissionsRouter } from './academy-admissions.js';
 import { createAcademyInstructorRouter } from './academy-instructors.js';
@@ -108,6 +109,9 @@ const pages = registerPages(app, { content, store, root: __dirname, uploadsDir: 
 content.register(app);
 const church = createChurchManagement(store, staff);
 app.use('/api/church', church.router);
+app.use('/api/finance', createFinanceRouter(db, staff));
+app.get(['/finance','/finance/'], (req,res)=>process.env.PAI_FINANCE_ENABLED==='true'?res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'finance.html')):res.sendStatus(404));
+for(const file of ['finance.css','finance-ui.js']) app.get('/'+file,(req,res)=>res.sendFile(path.join(__dirname,file)));
 app.use('/api/academy/staff', createAcademyStaffRouter({db,staff}));
 const admissions=createAcademyAdmissionsRouter({db,staff});
 app.use('/api/academy/admissions',admissions.publicRouter);
@@ -640,6 +644,12 @@ async function startServer() {
     const mediaSchema=fs.readFileSync(path.join(__dirname,'migrations','004_media_captions.sql'),'utf8');
     for(const statement of mediaSchema.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
     await church.initialize();
+    if(process.env.PAI_FINANCE_ENABLED==='true'){
+      for(const file of ['012_church_finance.sql','013_church_finance_pledges.sql']){
+        const sql=fs.readFileSync(path.join(__dirname,'migrations',file),'utf8');
+        for(const statement of sql.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean))await db.query(statement);
+      }
+    }
     await getStoredSettings();
     backendReady = true;
     console.log('Database tables and admin setup are ready');

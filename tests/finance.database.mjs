@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import mysql from 'mysql2/promise';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {createFinanceService} from '../finance-service.js';
+import {createPledgeService} from '../finance-pledges.js';
+const database='pai_finance_'+Date.now()+'_'+process.pid;
+const config={host:process.env.PAI_TEST_DB_HOST||'127.0.0.1',port:Number(process.env.PAI_TEST_DB_PORT||3306),user:process.env.PAI_TEST_DB_USER||'root',password:process.env.PAI_TEST_DB_PASSWORD||'',supportBigNumbers:true,bigNumberStrings:true};
+const admin=await mysql.createConnection(config);
+let pool,created=false;
+try{
+ await admin.query('CREATE DATABASE `'+database+'`');created=true;
+ pool=mysql.createPool({...config,database,connectionLimit:5,multipleStatements:true});
+ for(let pass=0;pass<2;pass++)for(const file of ['006_church_management.sql','012_church_finance.sql','013_church_finance_pledges.sql'])await pool.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ const member=randomUUID();
+ await pool.execute("INSERT INTO church_members(id,first_name,joined_date,created_at,updated_at) VALUES (?,'Finance fixture','2026-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP())",[member]);
+ const officer={id:'officer',permissions:['finance_record']},reviewer={id:'reviewer',permissions:['finance_review']};
+ const finance=createFinanceService(pool),pledges=createPledgeService(pool);
+ const input={member_id:member,direction:'income',payment_method:'cash',amount:'100.00',category:'Donation',transaction_date:'2026-01-01',idempotency_key:randomUUID()};
+ const receipt=await finance.record(officer,input);
+ await assert.rejects(finance.record(officer,input),{status:409});
+ await assert.rejects(finance.review({...officer,permissions:['finance_review']},receipt.id,'approved'),{status:403});
+ await finance.review(reviewer,receipt.id,'approved');
+ const create=()=>pledges.create(officer,{member_id:member,purpose:'Fixture',amount:'100.00',pledged_date:'2026-01-01',idempotency_key:randomUUID()});
+ const [a,b]=await Promise.all([create(),create()]);
+ const results=await Promise.allSettled([a,b].map(p=>pledges.allocate(reviewer,p.id,{transaction_id:receipt.id,amount:'75.00'})));
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(results.filter(r=>r.status==='rejected').length,1);
+ const [rows]=await pool.execute('SELECT CAST(SUM(amount_pesewas) AS CHAR) AS total FROM church_finance_pledge_allocations WHERE transaction_id=?',[receipt.id]);
+ assert.equal(rows[0].total,'7500');
+ const [audit]=await pool.execute('SELECT action FROM church_finance_activity WHERE transaction_id=? ORDER BY id',[receipt.id]);
+ assert.deepEqual(audit.map(r=>r.action),['created','approved']);
+ console.log('Finance database integration passed');
+}finally{try{if(pool)await pool.end();if(created)await admin.query('DROP DATABASE `'+database+'`')}finally{await admin.end()}}

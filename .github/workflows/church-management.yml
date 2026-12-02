@@ -2,6 +2,8 @@ name: Church management checks
 on:
   pull_request:
     paths:
+      - "finance*"
+      - "academy*.html"
       - "academy-*.js"
       - "public-*.js"
       - "public-*.css"
@@ -61,4 +63,5 @@ jobs:
       - run: pnpm run test:church
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:church:browser
+      - run: node tests/finance.database.mjs
       - run: pnpm run test:database
