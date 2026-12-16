@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="media-posts.css">
   <link rel="stylesheet" href="hero-slides.css">
   <link rel="stylesheet" href="footer-fix.css">
-  <link rel="stylesheet" href="public-polish.css?v=20261216-seal">
+  <link rel="stylesheet" href="public-polish.css?v=20261216-support">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -424,23 +424,46 @@
       </div>
     </section>
 
-    <section class="give" id="give">
+    <section class="give" id="give" aria-labelledby="give-heading">
       <div class="container reveal">
         <div class="give-grid">
-          <div>
+          <div class="give-intro">
             <p class="eyebrow" id="giving-eyebrow">PARTNER WITH THE MINISTRY</p>
             <h2 id="give-heading">Support the work.</h2>
             <p id="give-info-text">Your giving and partnership help carry the message of Jesus Christ, sustain prayer ministry and reach more people across the Upper West Region and beyond.</p>
+            <div class="give-actions-stack">
+              <a class="btn btn-gold" id="give-link-btn" href="#connect" data-support-inquiry="giving"><span id="give-link-label">Contact us about giving</span><span aria-hidden="true">→</span></a>
+              <a class="btn btn-ghost" id="give-methods-link" href="#give-options" hidden>Other ways to give <span aria-hidden="true">↓</span></a>
+            </div>
+            <p class="give-status" id="give-status">Ask the ministry for official giving instructions.</p>
           </div>
-          <div class="give-actions-stack">
-            <a class="btn btn-gold" id="give-link-btn" href="#footer">Giving Information <span>→</span></a>
-          </div>
+          <figure class="give-photo">
+            <img src="assets/images/FB_IMG_1790280370618.jpg" alt="Prayer Army International gathering outdoors in Ghana" width="2048" height="932" loading="lazy" decoding="async">
+          </figure>
         </div>
-        <div class="pay-grid" id="pay-grid" hidden></div>
-        <p class="pay-note" id="pay-note" hidden></p>
-        <div class="momo-box" id="give-momo-box" hidden>
-          <span class="momo-badge" id="give-momo-badge">MOBILE MONEY / PARTNERSHIP</span>
-          <p id="give-momo-text"></p>
+
+        <div class="give-options" id="give-options" aria-labelledby="give-options-heading" hidden>
+          <div class="give-options-head">
+            <h3 id="give-options-heading">Ways to give</h3>
+            <p>Use the ministry's published giving details. Confirm the recipient before completing a transfer.</p>
+          </div>
+          <div class="pay-grid" id="pay-grid" hidden></div>
+          <div class="momo-box" id="give-momo-box" hidden>
+            <span class="momo-badge" id="give-momo-badge">MOBILE MONEY / PARTNERSHIP</span>
+            <p id="give-momo-text"></p>
+          </div>
+          <p class="pay-note" id="pay-note" hidden></p>
+        </div>
+
+        <div class="support-pathways" aria-label="Support in other ways">
+          <a class="support-pathway" href="#connect" data-support-inquiry="partnership">
+            <div><h3>Partner with the ministry</h3><p>Find out how you can support the ministry's work.</p></div>
+            <span class="support-pathway-action">Discuss partnership <span aria-hidden="true">→</span></span>
+          </a>
+          <a class="support-pathway" href="#connect" data-support-inquiry="volunteer">
+            <div><h3>Serve with us</h3><p>Share your time and talents with the Prayer Army community.</p></div>
+            <span class="support-pathway-action">Volunteer <span aria-hidden="true">→</span></span>
+          </a>
         </div>
       </div>
     </section>
@@ -557,7 +580,7 @@
 
   <div id="toast-container"></div>
   <script src="/public-brand.js?v=20261216-seal"></script>
-  <script src="script.js?v=20261216-seal"></script>
+  <script src="script.js?v=20261216-support"></script>
   <script src="site-extras.js"></script>
   <script src="agent-tools.js" defer></script>
   <script src="public-media-posts.js" defer></script>

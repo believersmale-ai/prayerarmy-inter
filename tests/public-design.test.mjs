@@ -87,3 +87,62 @@ test('circular display mask is allowed only for blank corners on a square seal',
   assert.match(home, /src="\/public-brand\.js/);
   assert.match(academy, /data-pai-brand-settings/);
 });
+
+
+test('support section preserves administrator-controlled giving hooks and uses the existing enquiry form', () => {
+  for (const id of ['give','give-heading','give-info-text','give-link-btn','give-link-label','give-options','give-methods-link','give-status','pay-grid','pay-note','give-momo-box','give-momo-text','give-momo-badge','connect-form'])
+    assert.ok(ids.includes(id), id);
+  assert.match(home, /data-support-inquiry="partnership"/);
+  assert.match(home, /data-support-inquiry="volunteer"/);
+  assert.match(script, /renderGivingOptions\(s\.giving\)/);
+  assert.match(script, /renderPayMethods\(giving\.methods\)/);
+  assert.match(script, /safeHref\(giving\.link\)/);
+  assert.match(script, /syncSupportInquiryLinks\(\)/);
+  assert.match(script, /getElementById\(id\)/);
+  assert.match(css, /#give \.support-pathways/);
+});
+
+test('giving actions reflect configured payment options and never fabricate checkout details', () => {
+  const start = script.indexOf('const renderGivingOptions =');
+  const end = script.indexOf('const syncSupportInquiryLinks =', start);
+  assert.ok(start >= 0 && end > start);
+  const elements = {};
+  const element = id => elements[id] ??= {
+    hidden: false, href: '', textContent: '', dataset: {},
+    removeAttribute(name) { delete this[name]; },
+  };
+  const context = {
+    $: selector => element(selector.slice(1)),
+    renderPayMethods: methods => Array.isArray(methods) ? methods.length : 0,
+    safeHref: value => typeof value === 'string' && !value.startsWith('javascript:') ? value : '',
+    URL, location: { href: 'https://pai.test/' },
+    document: { getElementById: id => id === 'give' || id === 'give-options' ? element(id) : null },
+    config: {},
+  };
+  const apply = config => {
+    context.config = config;
+    runInNewContext('(() => {' + script.slice(start,end) + '\nrenderGivingOptions(config); })();', context);
+  };
+  apply({});
+  assert.equal(element('give-link-btn').href, '#connect');
+  assert.equal(element('give-link-label').textContent, 'Contact us about giving');
+  assert.equal(element('give-options').hidden, true);
+  assert.equal(element('give-status').hidden, false);
+  apply({ momo: 'Published details', note: 'Ministry note' });
+  assert.equal(element('give-link-btn').href, '#give-options');
+  assert.equal(element('give-momo-text').textContent, 'Published details');
+  assert.equal(element('give-momo-box').hidden, false);
+  assert.equal(element('pay-note').hidden, false);
+  assert.equal(element('give-options').hidden, false);
+  assert.equal(element('give-status').hidden, true);
+  apply({ link: 'https://payments.example.test/church', methods: [{ rows: [{ value: '123' }] }] });
+  assert.equal(element('give-link-btn').href, 'https://payments.example.test/church');
+  assert.equal(element('give-link-btn').target, '_blank');
+  assert.equal(element('give-methods-link').hidden, false);
+  assert.equal(element('give-link-label').textContent, 'Give online');
+  apply({ link: 'javascript:alert(1)' });
+  assert.equal(element('give-link-btn').href, '#connect');
+  assert.equal(element('give-link-btn').target, undefined);
+  assert.equal(element('give-methods-link').hidden, true);
+  assert.equal(element('give-momo-box').hidden, true);
+});
