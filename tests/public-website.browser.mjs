@@ -167,6 +167,53 @@ try {
     assert.deepEqual(upload.errors, []);
     await upload.page.close();
   }
+  const noGiving = await pageWith(320, { ...base, giving: { ...base.giving, methods: [], momo: '', link: '', note: '' } });
+  assert.equal(await noGiving.page.locator('#give-link-btn').getAttribute('href'), '#connect');
+  assert.equal(await noGiving.page.locator('#give-options').isVisible(), false);
+  assert.equal(await noGiving.page.locator('#give-status').isVisible(), true);
+  await noGiving.page.locator('[data-support-inquiry="partnership"]').click();
+  assert.equal(await noGiving.page.locator('#connect-form select[name="kind"]').inputValue(), 'question');
+  assert.match(await noGiving.page.locator('#connect-form textarea[name="note"]').inputValue(), /partnering with Prayer Army International/);
+  await noGiving.page.locator('#connect-form textarea[name="note"]').fill('Keep my existing enquiry');
+  await noGiving.page.locator('[data-support-inquiry="volunteer"]').click();
+  assert.equal(await noGiving.page.locator('#connect-form select[name="kind"]').inputValue(), 'volunteer');
+  assert.equal(await noGiving.page.locator('#connect-form textarea[name="note"]').inputValue(), 'Keep my existing enquiry');
+  assert.deepEqual(noGiving.errors, []);
+  await noGiving.page.close();
+
+  const methods = [{ type: 'momo', title: 'Test Mobile Money', rows: [
+    { label: 'Account number', value: '0000000000' },
+    { label: 'Account name', value: 'Test account' },
+  ] }, { type: 'online', title: 'Test payment link', rows: [
+    { label: 'Payment page', value: 'https://payment.example.test/checkout' },
+  ] }];
+  const manual = await pageWith(320, { ...base, giving: { ...base.giving, link: '', methods, momo: 'Test legacy instructions', note: 'Test payment note' } });
+  assert.equal(await manual.page.locator('#give-link-btn').getAttribute('href'), '#give-options');
+  assert.equal(await manual.page.locator('#give-options').isVisible(), true);
+  assert.equal(await manual.page.locator('#give .pay-card').count(), 2);
+  assert.equal(await manual.page.locator('#give .pay-value').first().textContent(), '0000000000');
+  assert.equal(await manual.page.locator('#give .pay-copy').first().getAttribute('aria-label'), 'Copy Account number');
+  assert.equal(await manual.page.locator('#give-momo-text').textContent(), 'Test legacy instructions');
+  assert.equal(await manual.page.locator('#pay-note').textContent(), 'Test payment note');
+  assert.ok(await manual.page.locator('#give').evaluate(el => [...el.querySelectorAll('.pay-card,.support-pathway,.give-options')].every(card => card.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)));
+  assert.equal(await manual.page.locator('#give .pay-link').first().getAttribute('href'), 'https://payment.example.test/checkout');
+  assert.deepEqual(manual.errors, []);
+  await manual.page.close();
+
+  const online = await pageWith(390, { ...base, giving: { ...base.giving, link: 'https://payment.example.test/give', methods } });
+  assert.equal(await online.page.locator('#give-link-btn').getAttribute('href'), 'https://payment.example.test/give');
+  assert.equal(await online.page.locator('#give-link-label').textContent(), 'Give online');
+  assert.equal(await online.page.locator('#give-link-btn').getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(await online.page.locator('#give-methods-link').isVisible(), true);
+  assert.equal(await online.page.locator('#give-status').isVisible(), false);
+  assert.deepEqual(online.errors, []);
+  await online.page.close();
+
+  const hiddenConnect = await pageWith(390, { ...base, layout: { items: [{ id: 'connect', visible: false, published: false }], custom: [] } });
+  assert.equal(await hiddenConnect.page.locator('#give-link-btn').getAttribute('href'), '#contact');
+  assert.equal(await hiddenConnect.page.locator('[data-support-inquiry="partnership"]').getAttribute('href'), '#contact');
+  assert.deepEqual(hiddenConnect.errors, []);
+  await hiddenConnect.page.close();
   console.log('Public website checks passed at mobile, tablet and desktop widths.');
 } finally {
   await browser.close();

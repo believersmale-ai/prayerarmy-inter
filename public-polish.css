@@ -729,3 +729,82 @@ html{background:var(--pai-night)}
   }
   #hero-section .hero-carousel-controls button{width:44px;height:44px}
 }
+
+/* Support / giving — the approved navy-and-gold ministry identity.
+   Payment details remain entirely site-manager controlled. */
+#give{
+  padding:clamp(54px,6vw,88px) 0;
+  background:var(--pai-night);
+  border-top:1px solid var(--pai-gold);
+  color:var(--pai-white);
+}
+#give::after{display:none}
+#give .container{max-width:1296px}
+#give .give-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(35px,5vw,76px);align-items:center}
+#give .give-intro{min-width:0}
+#give .eyebrow{display:flex;align-items:center;gap:14px;color:var(--pai-gold-light);font:700 12px/1.4 var(--pai-sans);letter-spacing:.06em;margin:0 0 19px}
+#give .eyebrow::before{content:"";width:28px;height:2px;flex:0 0 28px;background:var(--pai-gold-light)}
+#give h2{color:var(--pai-white);font:400 clamp(38px,4.4vw,62px)/1.13 var(--pai-serif);letter-spacing:-.025em;margin:0 0 23px;overflow-wrap:anywhere}
+#give #give-info-text{color:var(--prophetic-muted);font:400 clamp(16px,1.35vw,19px)/1.7 var(--pai-sans);max-width:650px;margin:0}
+#give .give-actions-stack{display:flex;flex-flow:row wrap;align-items:center;justify-self:start;align-self:auto;gap:12px;margin-top:27px}
+#give .give-actions-stack .btn{display:inline-flex;align-items:center;justify-content:center;gap:14px;min-height:52px;white-space:normal;text-align:center;border-radius:0;padding:13px 20px;font:700 15px/1.4 var(--pai-sans);letter-spacing:0;text-transform:none}
+#give #give-link-btn{background:var(--pai-gold-light);color:var(--pai-night);border:1px solid var(--pai-gold-light)}
+#give #give-link-btn:hover{background:#ebcb8c}
+#give #give-methods-link{background:none;color:var(--pai-white);border:1px solid #8190a5}
+#give #give-methods-link:hover{border-color:var(--pai-gold-light);color:var(--pai-gold-light)}
+#give .give-status{margin:15px 0 0;font:400 14px/1.6 var(--pai-sans);color:var(--prophetic-muted)}
+#give .give-photo{margin:10px 10px 0 0;position:relative;min-width:0;isolation:isolate}
+#give .give-photo::before{content:"";position:absolute;inset:-10px -10px 10px 10px;border:1px solid var(--pai-gold);z-index:-1}
+#give .give-photo img{display:block;width:100%;height:auto;aspect-ratio:1.65/1;object-fit:cover;object-position:center;filter:none}
+#give .give-options{margin-top:clamp(35px,4vw,55px);padding:clamp(21px,3vw,36px);background:var(--pai-blue);border:1px solid var(--prophetic-border);border-top-color:var(--pai-gold);min-width:0}
+#give .give-options-head{margin-bottom:24px}
+#give .give-options-head h3{font:400 clamp(25px,2.7vw,36px)/1.25 var(--pai-serif);color:var(--pai-white);margin:0 0 8px}
+#give .give-options-head p{color:var(--prophetic-muted);font:400 14px/1.65 var(--pai-sans);margin:0;max-width:none}
+#give .pay-grid:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));align-items:stretch;gap:16px;margin:0}
+#give .pay-card{min-width:0;background:var(--pai-night);border:1px solid var(--prophetic-border);padding:clamp(17px,2.2vw,25px);box-shadow:none;transform:none}
+#give .pay-card:hover{transform:none;background:var(--pai-night);border-color:var(--pai-gold)}
+#give .pay-head{gap:12px;margin:0 0 15px;min-width:0}
+#give .pay-head>div{min-width:0;overflow-wrap:anywhere}
+#give .pay-head small{font:700 11px/1.35 var(--pai-sans);letter-spacing:.06em;color:var(--pai-gold-light);margin:0 0 4px}
+#give .pay-head h4{font:400 clamp(20px,2vw,25px)/1.25 var(--pai-serif);color:var(--pai-white);margin:0}
+#give .pay-icon{width:44px;height:44px;border-radius:0;border:1px solid var(--prophetic-border);background:transparent;color:var(--pai-gold-light)}
+#give .pay-icon svg{width:25px;height:25px}
+#give .pay-row{border-top:1px solid var(--prophetic-border);padding:15px 0}
+#give .pay-row:last-child{padding-bottom:0}
+#give .pay-row dt{font:600 12px/1.4 var(--pai-sans);color:var(--prophetic-muted);letter-spacing:0;text-transform:none;overflow-wrap:anywhere;margin:0 0 8px}
+#give .pay-row dd{display:flex;gap:12px;min-width:0;margin:0;align-items:center;justify-content:space-between}
+#give .pay-value{min-width:0;flex:1 1 auto;font:600 16px/1.45 var(--pai-sans);font-variant-numeric:tabular-nums;letter-spacing:.005em;color:var(--pai-white);overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
+#give .pay-copy{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;width:auto;min-width:84px;height:auto;min-height:44px;padding:8px;border-radius:0;border:1px solid #53637b;background:transparent;color:var(--pai-gold-light);font:700 13px/1.35 var(--pai-sans)}
+#give .pay-copy svg{display:block;width:16px;height:16px}
+#give .pay-copy:hover,#give .pay-copy:focus-visible{border-color:var(--pai-gold-light)}
+#give .pay-copy.done{border-color:var(--pai-gold-light);background:var(--pai-gold-light);color:var(--pai-night)}
+#give .pay-link{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;min-height:44px;width:100%;padding:11px 14px;border:1px solid var(--pai-gold-light);color:var(--pai-gold-light);font:700 14px/1.4 var(--pai-sans);letter-spacing:0;text-transform:none;text-align:center;text-decoration:none;overflow-wrap:anywhere}
+#give .pay-link:hover{background:var(--pai-gold-light);color:var(--pai-night)}
+#give .momo-box:not([hidden]){margin:18px 0 0;max-width:none;padding:20px 22px;background:var(--pai-night);border:1px solid var(--prophetic-border);border-left:2px solid var(--pai-gold);border-radius:0}
+#give .momo-box:not([hidden]):first-of-type{margin-top:0}
+#give .momo-badge{color:var(--pai-gold-light);font:700 11px/1.45 var(--pai-sans);letter-spacing:.06em;margin:0 0 8px}
+#give .momo-box p{font:400 16px/1.7 var(--pai-sans);white-space:pre-wrap;color:var(--pai-white);overflow-wrap:anywhere;max-width:none;margin:0}
+#give .pay-note:not([hidden]){margin:18px 0 0;font:400 14px/1.65 var(--pai-sans);color:var(--prophetic-muted);max-width:none;white-space:pre-wrap;overflow-wrap:anywhere}
+#give .support-pathways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:clamp(28px,4vw,45px)}
+#give .support-pathway{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:23px;padding:clamp(21px,2.5vw,30px);min-width:0;background:var(--pai-blue);border:1px solid var(--prophetic-border);text-decoration:none}
+#give .support-pathway:hover{border-color:var(--pai-gold)}
+#give .support-pathway h3{font:400 clamp(24px,2.3vw,30px)/1.25 var(--pai-serif);color:var(--pai-white);margin:0 0 11px}
+#give .support-pathway p{color:var(--prophetic-muted);font:400 15px/1.65 var(--pai-sans);margin:0}
+#give .support-pathway-action{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--pai-gold-light);font:700 15px/1.4 var(--pai-sans)}
+#give :is(a,button):focus-visible{outline:2px solid var(--pai-gold-light);outline-offset:3px}
+#give [hidden]{display:none!important}
+@media(max-width:760px){
+  #give{padding:44px 0}
+  #give .give-grid{grid-template-columns:1fr;gap:28px}
+  #give h2{font-size:clamp(35px,8vw,44px);margin-bottom:18px}
+  #give #give-info-text{font-size:16px}
+  #give .give-actions-stack{width:100%;margin-top:23px}
+  #give .give-actions-stack .btn{min-height:50px;width:100%;justify-content:space-between}
+  #give .give-photo{margin:10px 10px 0 0}
+  #give .give-photo img{aspect-ratio:1.9/1}
+  #give .give-options{padding:20px 16px}
+  #give .support-pathways{grid-template-columns:1fr;gap:13px}
+  #give .support-pathway{gap:12px}
+  #give .pay-grid:not([hidden]){grid-template-columns:minmax(0,1fr)}
+  #give .pay-value{font-size:15px}
+}

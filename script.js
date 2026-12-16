@@ -1328,35 +1328,7 @@ const applySettings = (s) => {
   if (s.giving?.heading && $('#give-heading')) $('#give-heading').textContent = s.giving.heading;
   if (s.giving?.info && $('#give-info-text')) $('#give-info-text').textContent = s.giving.info;
 
-  const payCount = renderPayMethods(s.giving?.methods, s.giving?.note);
-
-  const momoBox = $('#give-momo-box'), momoText = $('#give-momo-text');
-  if (momoBox && momoText) {
-    if (s.giving?.momo) {
-      momoText.textContent = s.giving.momo;
-      const badge = $('#give-momo-badge');
-      if (badge) badge.textContent = payCount ? 'ADDITIONAL DETAILS' : 'MOBILE MONEY / PARTNERSHIP';
-      momoBox.hidden = false;
-    } else {
-      momoBox.hidden = true;
-    }
-  }
-
-  const giveBtn = $('#give-link-btn');
-  if (giveBtn) {
-    if (safeHref(s.giving?.link)) {
-      giveBtn.href = safeHref(s.giving.link);
-      giveBtn.target = '_blank';
-      giveBtn.rel = 'noopener';
-      giveBtn.innerHTML = 'Give online <span>→</span>';
-      giveBtn.hidden = false;
-    } else {
-      giveBtn.href = '#footer';
-      giveBtn.removeAttribute('target');
-      giveBtn.removeAttribute('rel');
-      giveBtn.hidden = payCount > 0 || !!s.giving?.momo; // the cards already carry the info
-    }
-  }
+  renderGivingOptions(s.giving);
 
   // Contacts & Socials
   const hqEl = $('#footer-hq-address');
@@ -1500,6 +1472,7 @@ const applySettings = (s) => {
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
   applyLayout(s);
+  syncSupportInquiryLinks();
 };
 
 // Redirect to separate admin page if query param present
@@ -1779,61 +1752,174 @@ const copyText = async (text) => {
   ta.remove(); return ok;
 };
 
-const renderPayMethods = (methods = [], note = '') => {
-  const grid = $('#pay-grid'), noteEl = $('#pay-note');
+const renderPayMethods = (methods = []) => {
+  const grid = $('#pay-grid');
   if (!grid) return 0;
-  const valid = (Array.isArray(methods) ? methods : []).filter((m) => m && Array.isArray(m.rows) && m.rows.some((r) => r?.value));
-  grid.innerHTML = '';
+  const valid = (Array.isArray(methods) ? methods : []).filter((m) => m && Array.isArray(m.rows) && m.rows.some(r => String(r?.value ?? '').trim()));
+  grid.replaceChildren();
   valid.forEach((m) => {
-    const type = PAY_ICONS[m.type] ? m.type : 'other';
+    const type = Object.hasOwn(PAY_ICONS, m.type) ? m.type : 'other';
+    const title = String(m.title || PAY_TYPE_LABEL[type]);
     const card = document.createElement('article');
     card.className = 'pay-card';
+    card.dataset.payType = type;
     const head = document.createElement('div');
     head.className = 'pay-head';
-    head.innerHTML = `<span class="pay-icon">${PAY_ICONS[type]}</span><div><small></small><h3></h3></div>`;
+    head.innerHTML = `<span class="pay-icon" aria-hidden="true">${PAY_ICONS[type]}</span><div><small></small><h4></h4></div>`;
     head.querySelector('small').textContent = PAY_TYPE_LABEL[type];
-    head.querySelector('h3').textContent = m.title || PAY_TYPE_LABEL[type];
+    head.querySelector('h4').textContent = title;
+    // A custom method title is useful; avoid repeating a generic title twice.
+    head.querySelector('small').hidden = title.trim().toLowerCase() === PAY_TYPE_LABEL[type].toLowerCase();
     card.appendChild(head);
 
     const dl = document.createElement('dl');
     dl.className = 'pay-rows';
-    m.rows.filter((r) => r?.value).forEach((r) => {
+    m.rows.filter(r => String(r?.value ?? '').trim()).forEach((r) => {
       const row = document.createElement('div');
       row.className = 'pay-row';
-      const dt = document.createElement('dt'); dt.textContent = r.label || '';
+      const value = String(r.value);
+      const label = String(r.label || '').trim() || 'Details';
+      const dt = document.createElement('dt');
+      dt.textContent = label;
       const dd = document.createElement('dd');
-      const isUrl = /^https?:\/\//i.test(r.value);
-      if (isUrl) {
+      const href = safeHref(value);
+      let isWebLink = false;
+      try {
+        if (/^https?:\/\//i.test(href)) {
+          const parsed = new URL(href);
+          isWebLink = ['http:', 'https:'].includes(parsed.protocol);
+        }
+      } catch { /* A malformed URL is shown as configured text, not a payment link. */ }
+      if (isWebLink) {
         const a = document.createElement('a');
-        a.href = r.value; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.className = 'pay-link'; a.textContent = 'Open payment page →';
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.className = 'pay-link';
+        a.textContent = 'Open payment page →';
+        a.setAttribute('aria-label', `Open payment page: ${title}${r.label ? ' – ' + label : ''}`);
         dd.appendChild(a);
       } else {
-        const v = document.createElement('span'); v.className = 'pay-value'; v.textContent = r.value;
+        const v = document.createElement('span');
+        v.className = 'pay-value';
+        v.textContent = value;
         dd.appendChild(v);
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'pay-copy';
-        btn.setAttribute('aria-label', `Copy ${r.label || 'value'}`); btn.innerHTML = COPY_SVG;
+        btn.type = 'button';
+        btn.className = 'pay-copy';
+        btn.setAttribute('aria-label', `Copy ${label}`);
+        btn.title = `Copy ${label}`;
+        const showCopyState = copied => {
+          btn.innerHTML = (copied ? CHECK_SVG : COPY_SVG) + `<span>${copied ? 'Copied' : 'Copy'}</span>`;
+          btn.classList.toggle('done', copied);
+        };
+        showCopyState(false);
+        let resetTimer;
         btn.addEventListener('click', async () => {
-          if (await copyText(r.value)) {
-            btn.innerHTML = CHECK_SVG; btn.classList.add('done');
-            showToast(`${r.label || 'Details'} copied`);
-            setTimeout(() => { btn.innerHTML = COPY_SVG; btn.classList.remove('done'); }, 1800);
-          }
+          if (await copyText(value)) {
+            clearTimeout(resetTimer);
+            showCopyState(true);
+            showToast(`${label} copied`);
+            resetTimer = setTimeout(() => showCopyState(false), 1800);
+          } else showToast('Could not copy. You can select and copy the displayed details instead.', true);
         });
         dd.appendChild(btn);
       }
-      if (r.label) row.appendChild(dt);
-      row.appendChild(dd);
+      row.append(dt, dd);
       dl.appendChild(row);
     });
     card.appendChild(dl);
     grid.appendChild(card);
   });
   grid.hidden = !valid.length;
-  if (noteEl) { noteEl.textContent = note || ''; noteEl.hidden = !(valid.length && note); }
   return valid.length;
 };
+
+// CTA behaviour is driven only by the site manager's published configuration.
+const renderGivingOptions = (giving = {}) => {
+  giving = giving || {};
+  const payCount = renderPayMethods(giving.methods);
+  const momo = String(giving.momo ?? '').trim();
+  const note = String(giving.note ?? '').trim();
+  let link = safeHref(giving.link);
+  // Do not present an empty or self-referential in-page link as a checkout.
+  if (link.startsWith('#') && (['#', '#give', '#give-options'].includes(link) || !document.getElementById(link.slice(1)))) link = '';
+  if (link) {
+    try { new URL(link, location.href); } catch { link = ''; }
+  }
+  const hasManual = payCount > 0 || Boolean(momo);
+  const hasDetails = hasManual || Boolean(link);
+  const momoBox = $('#give-momo-box'), momoText = $('#give-momo-text');
+  if (momoBox && momoText) {
+    momoText.textContent = momo;
+    momoBox.hidden = !momo;
+    const badge = $('#give-momo-badge');
+    if (badge) badge.textContent = payCount ? 'ADDITIONAL GIVING DETAILS' : 'MOBILE MONEY / PARTNERSHIP';
+  }
+  const noteEl = $('#pay-note');
+  if (noteEl) {
+    noteEl.textContent = note;
+    noteEl.hidden = !note || !hasDetails;
+  }
+  const options = $('#give-options');
+  if (options) options.hidden = !(hasManual || (link && note));
+  const optionsHeading = $('#give-options-heading');
+  if (optionsHeading) optionsHeading.textContent = hasManual ? 'Ways to give' : 'Giving information';
+
+  const giveBtn = $('#give-link-btn'), label = $('#give-link-label');
+  if (giveBtn && label) {
+    giveBtn.hidden = false;
+    giveBtn.removeAttribute('target');
+    giveBtn.removeAttribute('rel');
+    delete giveBtn.dataset.supportInquiry;
+    if (link) {
+      giveBtn.href = link;
+      const isExternalWeb = /^https?:\/\//i.test(link);
+      if (isExternalWeb) {
+        giveBtn.target = '_blank';
+        giveBtn.rel = 'noopener noreferrer';
+      }
+      label.textContent = /^(?:#|mailto:|tel:)/i.test(link) ? 'Giving information' : 'Give online';
+    } else if (hasManual) {
+      giveBtn.href = '#give-options';
+      label.textContent = 'View giving options';
+    } else {
+      giveBtn.href = '#connect';
+      giveBtn.dataset.supportInquiry = 'giving';
+      label.textContent = 'Contact us about giving';
+    }
+  }
+  const methodsLink = $('#give-methods-link');
+  if (methodsLink) methodsLink.hidden = !(link && hasManual);
+  const status = $('#give-status');
+  if (status) {
+    status.textContent = 'Giving details are not currently published. Contact the ministry for official instructions.';
+    status.hidden = hasDetails;
+  }
+};
+
+const syncSupportInquiryLinks = () => {
+  const available = id => {
+    const section = document.getElementById(id);
+    return Boolean(section && !section.hidden && !section.classList.contains('pai-off'));
+  };
+  const destination = available('connect') ? '#connect' : available('contact') ? '#contact' : '#footer';
+  $$('[data-support-inquiry]').forEach(a => a.setAttribute('href', destination));
+};
+document.addEventListener('click', (event) => {
+  const action = event.target.closest('[data-support-inquiry]');
+  if (!action || action.getAttribute('href') !== '#connect') return;
+  // Choose the existing enquiry type; never submit the customer's form or
+  // erase anything they have already entered.
+  const form = $('#connect-form');
+  if (!form) return;
+  const kind = form.elements.namedItem('kind'), details = form.elements.namedItem('note');
+  if (kind) kind.value = action.dataset.supportInquiry === 'volunteer' ? 'volunteer' : 'question';
+  if (details && !details.value.trim()) {
+    if (action.dataset.supportInquiry === 'giving') details.value = 'I would like to know the official giving options.';
+    else if (action.dataset.supportInquiry === 'partnership') details.value = 'I would like to learn about partnering with Prayer Army International.';
+  }
+});
 
 const messagesList = $('#messages-list');
 
