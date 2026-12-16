@@ -1745,19 +1745,74 @@ const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 const copyText = async (text) => {
   try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const previousFocus = document.activeElement;
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch {}
-  ta.remove(); return ok;
+  ta.remove();
+  previousFocus?.focus?.({ preventScroll: true });
+  return ok;
 };
 
-const renderPayMethods = (methods = []) => {
+// Keep every configured value exact; do not infer account numbers or payment providers.
+const givingWebUrl = value => {
+  const href = safeHref(value);
+  if (!/^https?:\/\//i.test(href)) return null;
+  try { return new URL(href); } catch { return null; }
+};
+const configureGivingCopy = (btn, value, label, buttonLabel = 'Copy') => {
+  if (!btn) return;
+  btn.setAttribute('aria-label', `Copy ${label}`);
+  btn.title = `Copy ${label}`;
+  btn.setAttribute('aria-live', 'polite');
+  let resetTimer;
+  const showCopyState = copied => {
+    btn.innerHTML = (copied ? CHECK_SVG : COPY_SVG) + `<span>${copied ? 'Copied' : buttonLabel}</span>`;
+    btn.classList.toggle('done', copied);
+    btn.setAttribute('aria-label', `${copied ? 'Copied' : 'Copy'} ${label}`);
+  };
+  showCopyState(false);
+  btn.onclick = async () => {
+    if (await copyText(value)) {
+      clearTimeout(resetTimer);
+      showCopyState(true);
+      showToast(`${label} copied`);
+      resetTimer = setTimeout(() => showCopyState(false), 1800);
+    } else showToast('Could not copy. You can select and copy the displayed details instead.', false);
+  };
+};
+const givingPaymentAction = (href, label, title) => {
+  const wrap = document.createElement('div');
+  wrap.className = 'pay-destination';
+  const a = document.createElement('a');
+  a.href = href;
+  const url = givingWebUrl(href);
+  if (url) {
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    const host = document.createElement('span');
+    host.className = 'pay-host';
+    host.textContent = url.host;
+    if (url.protocol === 'http:') host.textContent += ' (HTTP)';
+    wrap.appendChild(host);
+  }
+  a.className = 'pay-link';
+  a.textContent = label + (url ? ' ↗' : ' →');
+  a.setAttribute('aria-label', `${label}: ${title}${url ? ' (opens in a new tab)' : ''}`);
+  wrap.appendChild(a);
+  return wrap;
+};
+const renderPayMethods = (methods = [], directLink = '') => {
   const grid = $('#pay-grid');
   if (!grid) return 0;
-  const valid = (Array.isArray(methods) ? methods : []).filter((m) => m && Array.isArray(m.rows) && m.rows.some(r => String(r?.value ?? '').trim()));
+  const valid = (Array.isArray(methods) ? methods : []).filter(m => m && Array.isArray(m.rows) && m.rows.some(r => String(r?.value ?? '').trim()));
+  const directUrl = givingWebUrl(directLink);
+  const alreadyListed = directUrl && valid.some(m => m.rows.some(r => givingWebUrl(r?.value)?.href === directUrl.href));
+  const cards = valid.map(m => ({ type: m.type, title: m.title, rows: m.rows }));
+  if (directLink && !alreadyListed) cards.unshift({ type: directUrl ? 'online' : 'other', title: directUrl ? 'Online giving' : 'Giving information', directLink });
   grid.replaceChildren();
-  valid.forEach((m) => {
+  cards.forEach(m => {
     const type = Object.hasOwn(PAY_ICONS, m.type) ? m.type : 'other';
     const title = String(m.title || PAY_TYPE_LABEL[type]);
     const card = document.createElement('article');
@@ -1768,77 +1823,48 @@ const renderPayMethods = (methods = []) => {
     head.innerHTML = `<span class="pay-icon" aria-hidden="true">${PAY_ICONS[type]}</span><div><small></small><h4></h4></div>`;
     head.querySelector('small').textContent = PAY_TYPE_LABEL[type];
     head.querySelector('h4').textContent = title;
-    // A custom method title is useful; avoid repeating a generic title twice.
-    head.querySelector('small').hidden = title.trim().toLowerCase() === PAY_TYPE_LABEL[type].toLowerCase();
+    head.querySelector('small').hidden = Boolean(m.directLink) || title.trim().toLowerCase() === PAY_TYPE_LABEL[type].toLowerCase();
     card.appendChild(head);
 
-    const dl = document.createElement('dl');
-    dl.className = 'pay-rows';
-    m.rows.filter(r => String(r?.value ?? '').trim()).forEach((r) => {
-      const row = document.createElement('div');
-      row.className = 'pay-row';
-      const value = String(r.value);
-      const label = String(r.label || '').trim() || 'Details';
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
-      const href = safeHref(value);
-      let isWebLink = false;
-      try {
-        if (/^https?:\/\//i.test(href)) {
-          const parsed = new URL(href);
-          isWebLink = ['http:', 'https:'].includes(parsed.protocol);
+    if (m.directLink) {
+      card.classList.add('pay-direct');
+      card.appendChild(givingPaymentAction(m.directLink, directUrl ? 'Open payment page' : 'Open giving information', title));
+    } else {
+      const dl = document.createElement('dl');
+      dl.className = 'pay-rows';
+      m.rows.filter(r => String(r?.value ?? '').trim()).forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'pay-row';
+        const value = String(r.value);
+        const label = String(r.label || '').trim() || 'Details';
+        const dt = document.createElement('dt'); dt.textContent = label;
+        const dd = document.createElement('dd');
+        const url = givingWebUrl(value);
+        if (url) {
+          dd.appendChild(givingPaymentAction(safeHref(value), 'Open payment page', title + (r.label ? ' – ' + label : '')));
+        } else {
+          const v = document.createElement('span'); v.className = 'pay-value'; v.textContent = value;
+          dd.appendChild(v);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pay-copy';
+          configureGivingCopy(btn, value, label);
+          dd.appendChild(btn);
         }
-      } catch { /* A malformed URL is shown as configured text, not a payment link. */ }
-      if (isWebLink) {
-        const a = document.createElement('a');
-        a.href = href;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.className = 'pay-link';
-        a.textContent = 'Open payment page →';
-        a.setAttribute('aria-label', `Open payment page: ${title}${r.label ? ' – ' + label : ''}`);
-        dd.appendChild(a);
-      } else {
-        const v = document.createElement('span');
-        v.className = 'pay-value';
-        v.textContent = value;
-        dd.appendChild(v);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pay-copy';
-        btn.setAttribute('aria-label', `Copy ${label}`);
-        btn.title = `Copy ${label}`;
-        const showCopyState = copied => {
-          btn.innerHTML = (copied ? CHECK_SVG : COPY_SVG) + `<span>${copied ? 'Copied' : 'Copy'}</span>`;
-          btn.classList.toggle('done', copied);
-        };
-        showCopyState(false);
-        let resetTimer;
-        btn.addEventListener('click', async () => {
-          if (await copyText(value)) {
-            clearTimeout(resetTimer);
-            showCopyState(true);
-            showToast(`${label} copied`);
-            resetTimer = setTimeout(() => showCopyState(false), 1800);
-          } else showToast('Could not copy. You can select and copy the displayed details instead.', true);
-        });
-        dd.appendChild(btn);
-      }
-      row.append(dt, dd);
-      dl.appendChild(row);
-    });
-    card.appendChild(dl);
+        row.append(dt, dd);
+        dl.appendChild(row);
+      });
+      card.appendChild(dl);
+    }
     grid.appendChild(card);
   });
-  grid.hidden = !valid.length;
+  grid.hidden = !cards.length;
   return valid.length;
 };
 
 // CTA behaviour is driven only by the site manager's published configuration.
 const renderGivingOptions = (giving = {}) => {
   giving = giving || {};
-  const payCount = renderPayMethods(giving.methods);
   const momo = String(giving.momo ?? '').trim();
   const note = String(giving.note ?? '').trim();
   let link = safeHref(giving.link);
@@ -1847,6 +1873,7 @@ const renderGivingOptions = (giving = {}) => {
   if (link) {
     try { new URL(link, location.href); } catch { link = ''; }
   }
+  const payCount = renderPayMethods(giving.methods, link);
   const hasManual = payCount > 0 || Boolean(momo);
   const hasDetails = hasManual || Boolean(link);
   const momoBox = $('#give-momo-box'), momoText = $('#give-momo-text');
@@ -1854,17 +1881,20 @@ const renderGivingOptions = (giving = {}) => {
     momoText.textContent = momo;
     momoBox.hidden = !momo;
     const badge = $('#give-momo-badge');
-    if (badge) badge.textContent = payCount ? 'ADDITIONAL GIVING DETAILS' : 'MOBILE MONEY / PARTNERSHIP';
+    if (badge) badge.textContent = payCount ? 'Additional giving details' : 'Mobile money / partnership';
+    if (momo) configureGivingCopy($('#give-momo-copy'), momo, 'giving instructions', 'Copy instructions');
   }
   const noteEl = $('#pay-note');
   if (noteEl) {
     noteEl.textContent = note;
-    noteEl.hidden = !note || !hasDetails;
+    noteEl.hidden = !note;
   }
   const options = $('#give-options');
-  if (options) options.hidden = !(hasManual || (link && note));
-  const optionsHeading = $('#give-options-heading');
-  if (optionsHeading) optionsHeading.textContent = hasManual ? 'Ways to give' : 'Giving information';
+  if (options) options.hidden = false;
+  const intro = $('#give-options-intro');
+  if (intro) intro.hidden = !hasDetails;
+  const reminder = $('#give-recipient-reminder');
+  if (reminder) reminder.hidden = !hasDetails;
 
   const giveBtn = $('#give-link-btn'), label = $('#give-link-label');
   if (giveBtn && label) {
@@ -1874,12 +1904,12 @@ const renderGivingOptions = (giving = {}) => {
     delete giveBtn.dataset.supportInquiry;
     if (link) {
       giveBtn.href = link;
-      const isExternalWeb = /^https?:\/\//i.test(link);
+      const isExternalWeb = Boolean(givingWebUrl(link));
       if (isExternalWeb) {
         giveBtn.target = '_blank';
         giveBtn.rel = 'noopener noreferrer';
       }
-      label.textContent = /^(?:#|mailto:|tel:)/i.test(link) ? 'Giving information' : 'Give online';
+      label.textContent = isExternalWeb ? 'Give online' : 'Giving information';
     } else if (hasManual) {
       giveBtn.href = '#give-options';
       label.textContent = 'View giving options';
@@ -1893,7 +1923,7 @@ const renderGivingOptions = (giving = {}) => {
   if (methodsLink) methodsLink.hidden = !(link && hasManual);
   const status = $('#give-status');
   if (status) {
-    status.textContent = 'Giving details are not currently published. Contact the ministry for official instructions.';
+    status.textContent = note ? 'Contact the ministry to confirm the giving instructions.' : 'Giving details are not currently published. Contact the ministry for official instructions.';
     status.hidden = hasDetails;
   }
 };
