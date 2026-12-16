@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const source = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const home = await source('index.html');
@@ -34,12 +35,12 @@ test('original photography and default hero are available with the approved visu
     await access(new URL('../' + path, import.meta.url));
   assert.match(css, /--pai-night:#0a1425/);
   assert.match(css, /#sermons\{background:var\(--pai-paper\)/);
-  assert.match(academy, /academy-landing\.css\?v=20261216-prophetic/);
+  assert.match(academy, /academy-landing\.css\?v=20261216-seal/);
 });
 
 test('custom branding, visit CTA and mission remain settings-driven', () => {
   assert.match(script, /\[\$\('#site-logo-header'\), \$\('#site-logo-footer'\)\]/);
-  assert.match(script, /brand\.dataset\.logoKind = bundled \? 'crest' : 'custom'/);
+  assert.match(script, /window\.PAIPublicBrand\.setLogo\(logo, logoSource\)/);
   assert.match(script, /visitLabel\.textContent = s\.hero\?\.btnVisitText/);
   assert.match(script, /missionSummary\.textContent = s\.foundation\.missionText/);
   assert.match(script, /matchMedia\('\(max-width: 1279px\)'\)/);
@@ -50,11 +51,39 @@ test('public information and policy pages use the branded document shell', async
     const html = await source(file);
     assert.match(html, /<body class="public-document">/);
     assert.match(html, /data-public-document-header/);
-    assert.match(html, /public-polish\.css\?v=20261216-prophetic/);
+    assert.match(html, /public-polish\.css\?v=20261216-seal/);
     assert.match(html, /assets\/images\/prayer-army-logo\.png/);
   }
   const pages = await source('node-pages.js');
   assert.match(pages, /documentHeader\(f\)/);
   assert.match(pages, /data-logo-kind="\$\{bundled \? "crest" : "custom"\}"/);
   assert.doesNotMatch(pages, /href="\/#prayer"/);
+});
+
+
+// Test the exact mask-safety heuristic without depending on a browser install.
+test('circular display mask is allowed only for blank corners on a square seal', async () => {
+  const window = {};
+  runInNewContext(await source('public-brand.js'), {
+    window, document: { readyState: 'loading', addEventListener() {} },
+  });
+  const { hasBlankSealCorners, isNearSquare } = window.PAIPublicBrand;
+  assert.equal(isNearSquare(400, 400), true);
+  assert.equal(isNearSquare(600, 100), false);
+  const size = 64;
+  const seal = new Uint8ClampedArray(size * size * 4);
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const i = (y*size+x)*4;
+    const outside = ((x+.5)/size-.5)**2+((y+.5)/size-.5)**2 > .25;
+    seal.set(outside ? [255,255,255,255] : [0,0,0,255],i);
+  }
+  assert.equal(hasBlankSealCorners(seal,size), true, 'white-corner circular logo');
+  const transparent = seal.map((v,i) => i%4===3 && seal[i-1]===255 ? 0 : v);
+  assert.equal(hasBlankSealCorners(transparent,size), true, 'transparent-corner circular logo');
+  const fullSquare = new Uint8ClampedArray(size*size*4);
+  for(let i=3;i<fullSquare.length;i+=4)fullSquare[i]=255;
+  assert.equal(hasBlankSealCorners(fullSquare,size), false, 'corner artwork must not be cropped');
+  assert.match(await source('server.js'), /'public-brand\.js'/);
+  assert.match(home, /src="\/public-brand\.js/);
+  assert.match(academy, /data-pai-brand-settings/);
 });

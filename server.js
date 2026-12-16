@@ -163,7 +163,7 @@ registerBundledMediaVisibility(app,{db,staff,sameOrigin,imagesDir:IMAGES_DIR});
 // Only the website itself is public. Never serve api/ (database password), server code,
 // package files, docs or migrations.
 const PUBLIC_FILES = ['index.html', 'admin.html', 'member-register.html', 'privacy.html', 'terms.html', 'styles.css', 'template.css',
-  'script.js', 'site-extras.js', 'agent-tools.js', 'admin.js', 'admin-ux.js', 'admin-dashboard.js',
+  'script.js', 'public-brand.js', 'site-extras.js', 'agent-tools.js', 'admin.js', 'admin-ux.js', 'admin-dashboard.js',
   'admin-ux.css', 'admin-dashboard.css', 'admin-media-posts.js', 'public-media-posts.js', 'media-posts.css', 'public-polish.css', 'church-management-ui.js', 'church-management.css', 'member-portal.js', 'member-portal.css', 'portal-shell.js', 'portal-shell.css', 'hero-slides.css', 'footer-fix.css', 'admin-hero-slides.js', 'admin-quick-edit.js', 'admin-quick-edit.css', 'public-hero-slides.js', 'robots.txt'];
 for (const f of PUBLIC_FILES) {
   app.get('/' + f, (req, res) => {

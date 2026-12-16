@@ -695,3 +695,37 @@ html{background:var(--pai-night)}
  .public-document .document-nav nav a{font-size:13px}
  .public-document .document-nav .document-home{margin-left:auto;padding:7px 10px}
 }
+
+/* Uploaded square seals use the same readable wordmark as the bundled one.
+   The renderer only marks an image uploaded-crest after verifying that the
+   corners hidden by a circular mask contain no artwork. */
+#top .brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .brand-emblem,
+#footer .footer-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .brand-emblem{
+  display:block;position:relative;flex:0 0 var(--crest-size);width:var(--crest-size);height:var(--crest-size);overflow:hidden;background:transparent;
+}
+#top .brand[data-logo-kind="uploaded-crest"] .brand-emblem,
+#footer .footer-brand[data-logo-kind="uploaded-crest"] .brand-emblem{
+  border-radius:50%;box-shadow:0 0 0 1px var(--pai-gold);
+}
+#top .brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) #site-logo-header,
+#footer .footer-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) #site-logo-footer{
+  display:block;position:static;transform:none;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;filter:none;margin:0;
+}
+#top .brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .brand-wordmark,
+#footer .footer-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .brand-wordmark{
+  display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1.1;white-space:nowrap;
+}
+.public-document .document-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .document-emblem{
+  display:block;width:var(--crest-size);height:var(--crest-size);flex:0 0 var(--crest-size);overflow:hidden;
+}
+.public-document .document-brand[data-logo-kind="uploaded-crest"] .document-emblem{border-radius:50%;box-shadow:0 0 0 1px var(--pai-gold)}
+.public-document .document-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) img{display:block;width:100%;height:100%;object-fit:contain}
+.public-document .document-brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .document-wordmark{display:flex;flex-direction:column;line-height:1.15}
+@media(max-width:650px){
+  /* Controls belong to the photo, not on top of the ministry tagline. */
+  #hero-section .hero-carousel-controls{
+    top:calc(var(--header-h,86px) + 13px);right:16px;bottom:auto;
+    transform:none;padding:2px;background:rgba(10,20,37,.82);
+  }
+  #hero-section .hero-carousel-controls button{width:44px;height:44px}
+}

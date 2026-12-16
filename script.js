@@ -993,19 +993,18 @@ const applySettings = (s) => {
     }));
   }
 
-  // Church logo: show the original bundled crest with a readable wordmark.
-  // Custom uploads retain their complete aspect ratio and are never cropped.
+  // Render the actual selected church logo, restoring the wordmark for
+  // uploaded seals without cropping complete custom wordmarks.
   const logoSource = s.general?.logoUrl || 'assets/images/prayer-army-logo.png';
-  let bundled = false;
-  try {
-    const url = new URL(logoSource, location.href);
-    bundled = url.origin === location.origin && /^\/assets\/images\/prayer-army-logo(?:\.original)?\.png$/i.test(url.pathname);
-  } catch { /* Custom or invalid URL: do not crop it. */ }
   [$('#site-logo-header'), $('#site-logo-footer')].forEach(logo => {
     if (!logo) return;
-    logo.src = logoSource;
-    const brand = logo.closest('.brand');
-    if (brand) brand.dataset.logoKind = bundled ? 'crest' : 'custom';
+    if (window.PAIPublicBrand) window.PAIPublicBrand.setLogo(logo, logoSource);
+    else {
+      // Keep the uploaded logo intact even if the optional renderer is unavailable.
+      logo.src = logoSource;
+      const brand = logo.closest('.brand');
+      if (brand) brand.dataset.logoKind = s.general?.logoUrl ? 'custom' : 'crest';
+    }
   });
   const favicon = $('#site-favicon');
   if (favicon) favicon.href = logoSource;
