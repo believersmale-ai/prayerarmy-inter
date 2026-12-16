@@ -832,3 +832,43 @@ html{background:var(--pai-night)}
   #give .pay-copy{margin-left:auto}
   #give .momo-box:not([hidden]){padding:16px}
 }
+
+/* Public homepage scrolling — a quiet editorial entrance, never a hidden page.
+   Keep layout stable, and make scroll controls unobtrusive on mobile. */
+.js body.public-home .reveal{opacity:1;transform:none;transition:none}
+.public-home .site-header{transition:box-shadow .24s ease}
+.public-home .site-header.scrolled{box-shadow:0 8px 24px rgba(3,9,18,.22)}
+.public-home .page-scroll-progress{position:absolute;bottom:0;left:0;right:0;height:2px;overflow:hidden;pointer-events:none;z-index:2}
+.public-home #page-scroll-fill{display:block;height:100%;background:var(--pai-gold-light);transform-origin:left center;transform:scaleX(0)}
+.public-home #primary-nav>a[aria-current="location"]{color:var(--pai-gold-light);text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1px}
+.public-home #main>section[id],.public-home #footer[id]{scroll-margin-top:calc(var(--header-h,90px) + 12px)}
+.public-home #give-options{scroll-margin-top:calc(var(--header-h,90px) + 16px)}
+.public-home .pai-scroll-enter{animation:pai-content-enter .48s cubic-bezier(.22,.68,.27,1) both}
+.public-home .pai-scroll-enter:focus-within{animation:none}
+@keyframes pai-content-enter{from{opacity:.84;translate:0 14px}to{opacity:1;translate:0 0}}
+.public-home .return-to-top{
+  position:fixed;right:max(20px,env(safe-area-inset-right,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));
+  z-index:90;display:grid;place-items:center;width:48px;height:48px;
+  color:var(--pai-night);background:var(--pai-gold-light);border:1px solid #a88a55;
+  border-radius:50%;box-shadow:0 5px 22px rgba(4,10,19,.20);cursor:pointer;transition:background .18s ease,box-shadow .18s ease
+}
+.public-home .return-to-top svg{width:23px;height:23px}
+.public-home .return-to-top:hover{background:#f2d59b;box-shadow:0 6px 23px rgba(4,10,19,.28)}
+.public-home .return-to-top:focus-visible{outline:2px solid var(--pai-night);outline-offset:3px}
+.public-home .return-to-top[hidden],.public-home.nav-open .return-to-top,
+.public-home:has(#consent-banner:not([hidden])) .return-to-top,
+.public-home:has(dialog[open]) .return-to-top,
+.public-home:has(#announce-modal:not([hidden])) .return-to-top{display:none!important}
+@media(min-width:761px){
+  .public-home :is(.pathways-grid,.foundation-grid,.gallery-grid,.pay-grid,.contact-grid)>.pai-scroll-enter:nth-child(2){animation-delay:50ms}
+  .public-home :is(.pathways-grid,.foundation-grid,.gallery-grid,.pay-grid,.contact-grid)>.pai-scroll-enter:nth-child(3){animation-delay:90ms}
+}
+@media(max-width:760px){
+  .public-home .return-to-top{right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));width:44px;height:44px}
+  .public-home #primary-nav>a[aria-current="location"]{text-decoration:none;border-left:2px solid var(--pai-gold-light);padding-left:12px}
+  .public-home .pai-scroll-enter{animation-duration:.4s}
+}
+@media(prefers-reduced-motion:reduce){
+  .public-home .pai-scroll-enter{animation:none!important;opacity:1!important;translate:none!important}
+  .public-home .site-header,.public-home .return-to-top{transition:none}
+}

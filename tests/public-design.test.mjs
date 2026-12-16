@@ -209,3 +209,34 @@ test('giving cards preserve exact values, show actual destinations, and avoid du
   assert.equal(render([{ type: 'bank', rows: [{ value: '  ' }] }], ''), 0);
   assert.equal(grid.hidden, true);
 });
+
+test('public scroll experience is accessible, content-first and settings-aware', () => {
+  assert.match(home, /<body class="public-home">/);
+  assert.match(home, /class="page-scroll-progress" aria-hidden="true"/);
+  assert.match(home, /id="return-to-top"[^>]+aria-label="Back to top"[^>]+hidden/);
+  assert.match(css, /\.js body\.public-home \.reveal\{opacity:1;transform:none;transition:none\}/);
+  assert.match(css, /@keyframes pai-content-enter/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\s*\.public-home \.pai-scroll-enter\{animation:none!important/);
+  assert.match(script, /addEventListener\('scroll', scheduleScrollChrome, \{ passive: true \}\)/);
+  assert.match(script, /requestAnimationFrame\(updateScrollChrome\)/);
+  assert.match(script, /motionPreference.matches \|\| typeof IntersectionObserver === 'undefined'/);
+  assert.match(script, /enteredScrollBlocks = new WeakSet\(\)/);
+  assert.match(script, /document.addEventListener\('pai:settings',[\s\S]*?refreshScrollEntrances\(\)/);
+  assert.match(script, /window.scrollTo\(\{ top: 0, behavior: preferredScrollBehavior\(\) \}\)/);
+});
+test('reading progress is clamped and active navigation follows CMS section position', () => {
+  const start = script.indexOf('const scrollFraction =');
+  const end = script.indexOf('const updateScrollChrome =', start);
+  assert.ok(start >= 0 && end > start);
+  const { scrollFraction, activeScrollSection } = runInNewContext(script.slice(start,end) + '\n({ scrollFraction, activeScrollSection })');
+  assert.equal(scrollFraction(-50, 1600, 600), 0);
+  assert.equal(scrollFraction(500, 1600, 600), .5);
+  assert.equal(scrollFraction(1200, 1600, 600), 1);
+  assert.equal(scrollFraction(5, 500, 600), 0);
+  assert.equal(scrollFraction(0, 600, 600), 0);
+  const sections = [{ id: 'give', top: 1200 }, { id: 'custom', top: -100 }, { id: 'about', top: 1000 }, { id: 'contact', top: 45 }];
+  assert.equal(activeScrollSection(sections, 200), 'contact');
+  assert.equal(activeScrollSection(sections, -200), 'custom');
+  assert.equal(activeScrollSection(sections, 1500), 'give');
+  assert.equal(activeScrollSection([], 200), '');
+});
