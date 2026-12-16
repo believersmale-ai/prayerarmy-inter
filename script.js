@@ -282,31 +282,45 @@ const showToast = (msg, isSuccess = true) => {
 
 // Header & mobile nav
 const header = $('.site-header'), nav = $('.nav'), toggle = $('.menu-toggle'), navBackdrop = $('#nav-backdrop');
-const setMenu = o => {
+const compactNav = matchMedia('(max-width: 1120px)');
+const setMenu = (open, { restoreFocus = false } = {}) => {
+  const o = Boolean(open && compactNav.matches);
   nav?.classList.toggle('open', o);
   navBackdrop?.classList.toggle('open', o);
-  toggle?.setAttribute('aria-expanded', o);
   document.body.classList.toggle('nav-open', o);
   if (toggle) {
     toggle.classList.toggle('is-open', o);
+    toggle.setAttribute('aria-expanded', String(o));
     toggle.setAttribute('aria-label', o ? 'Close menu' : 'Open menu');
   }
+  if (o) {
+    const first = $$('.nav a').find(a => !a.hidden && !a.classList.contains('pai-off'));
+    first?.focus();
+  } else if (restoreFocus && compactNav.matches) toggle?.focus();
 };
-toggle?.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
-navBackdrop?.addEventListener('click', () => setMenu(false));
-$$('.nav a').forEach(a => a.addEventListener('click', () => setMenu(false)));
-addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+toggle?.addEventListener('click', () => setMenu(!nav?.classList.contains('open')));
+navBackdrop?.addEventListener('click', () => setMenu(false, { restoreFocus: true }));
+// Delegation includes links inserted by the site manager after the initial load.
+nav?.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && nav?.classList.contains('open')) setMenu(false, { restoreFocus: true });
+});
+header?.addEventListener('focusout', e => {
+  if (nav?.classList.contains('open') && e.relatedTarget && !header.contains(e.relatedTarget)) setMenu(false);
+});
+compactNav.addEventListener('change', () => setMenu(false));
 const onScroll = () => header?.classList.toggle('scrolled', scrollY > 30);
 onScroll();
 addEventListener('scroll', onScroll, { passive: true });
 
-// Keep the fixed header correctly offset (used by CSS scroll-margin-top too)
+// Keep fixed navigation and in-page anchors aligned, including after a resize.
 const syncHeaderOffset = () => {
   const headerH = header ? header.offsetHeight : 78;
   document.documentElement.style.setProperty('--header-h', headerH + 'px');
 };
 addEventListener('resize', syncHeaderOffset);
 addEventListener('load', syncHeaderOffset);
+if (header && typeof ResizeObserver !== 'undefined') new ResizeObserver(syncHeaderOffset).observe(header);
 syncHeaderOffset();
 
 // Announcement popup
@@ -325,7 +339,12 @@ const heroMedia = $('#hero-media');
 // Scroll-spy
 const navLinks = $$('.nav a[href^="#"]');
 const spy = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id));
+  if (e.isIntersecting) navLinks.forEach(a => {
+    const active = a.getAttribute('href') === '#' + e.target.id;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'location');
+    else a.removeAttribute('aria-current');
+  });
 }), { rootMargin: '-45% 0px -50% 0px' });
 navLinks.forEach(a => { const s = $(a.getAttribute('href')); s && spy.observe(s); });
 
@@ -526,18 +545,17 @@ const DAY_ORDER = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 const buildEventList = (s) => {
   const now = new Date();
-  const fallbackPoster = $('#events-track .event-poster img')?.getAttribute('src') || '';
+  const fallbackPoster = s.event?.title === DEFAULT_SETTINGS.event.title ? 'assets/images/FB_IMG_1790280306826.jpg' : '';
   const list = [];
-  if (s.event?.title) list.push({ ...s.event, image: s.event.image || fallbackPoster, featured: true });
+  if (s.event?.title && s.event.published !== false) list.push({ ...s.event, image: s.event.image || fallbackPoster, featured: true });
   (Array.isArray(s.events) ? s.events : []).forEach(ev => { if (ev && ev.title && ev.published !== false) list.push(ev); });
 
-  // Drop events that have already finished (keep the featured one if nothing else is left)
+  // Finished programmes belong in Past event highlights, never in Upcoming events.
   const upcoming = list.filter(ev => {
     const end = new Date(ev.end || ev.start || '');
     return isNaN(end) || end >= now;
   });
-  const shown = upcoming.length ? upcoming : list.slice(0, 1);
-  return shown.sort((a, b) => {
+  return upcoming.sort((a, b) => {
     const da = new Date(a.start || ''), db = new Date(b.start || '');
     if (isNaN(da) && isNaN(db)) return 0;
     if (isNaN(da)) return 1;
@@ -577,7 +595,17 @@ const renderEvents = (s) => {
   const track = $('#events-track');
   if (!track) return;
   const list = buildEventList(s);
-  if (!list.length) return;
+  if (!list.length) {
+    eventsState.list = [];
+    eventsState.index = eventsState.count = 0;
+    track.style.transform = '';
+    track.innerHTML = '<article class="event-empty"><h3>Upcoming programmes</h3><p>No upcoming events are currently announced. Follow our official channels or get in touch for ministry updates.</p><a class="btn btn-dark" href="#contact">Contact the ministry <span aria-hidden="true">→</span></a></article>';
+    const controls = $('#events-controls'), dots = $('#events-dots');
+    if (controls) controls.hidden = true;
+    if (dots) dots.replaceChildren();
+    restartEventsAutoplay();
+    return;
+  }
 
   track.innerHTML = list.map((ev, i) => {
     const link = safeUrl(ev.link);
@@ -590,11 +618,11 @@ const renderEvents = (s) => {
         <button type="button" class="chip-btn" data-ev-action="share" data-i="${i}">Share</button></div>`;
     const image = escapeHtml(ev.image || '');
     const poster = image
-      ? `<div class="event-poster"><img loading="${i ? 'lazy' : 'eager'}" decoding="async" src="${image}" alt="${escapeHtml(ev.title)} poster"></div>`
-      : `<div class="event-poster event-poster-empty" aria-hidden="true"></div>`;
+      ? `<div class="event-poster"><img loading="lazy" decoding="async" src="${image}" alt="${escapeHtml(ev.title)} poster"></div>`
+      : '';
     const hasDates = !isNaN(new Date(ev.start || ''));
     return `
-      <article class="event-card featured-event event-slide" aria-roledescription="slide" aria-label="${i + 1} of ${list.length}">
+      <article class="event-card featured-event event-slide${image ? '' : ' event-no-poster'}" aria-roledescription="slide" aria-label="${i + 1} of ${list.length}">
         ${poster}
         <div class="event-body">
           <span class="event-label">${i === 0 ? 'NEXT PROGRAM' : 'UPCOMING PROGRAM'}</span>

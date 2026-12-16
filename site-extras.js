@@ -48,7 +48,8 @@
     const box = $('#past-events'), grid = $('#past-grid');
     if (!box || !grid) return;
     const now = new Date();
-    const all = [...(s.event?.title ? [s.event] : []), ...(Array.isArray(s.events) ? s.events : [])]
+    const featured = s.event?.title === DEFAULT_SETTINGS.event.title && !s.event.image ? { ...s.event, image: 'assets/images/FB_IMG_1790280306826.jpg' } : s.event;
+    const all = [...(featured?.title ? [featured] : []), ...(Array.isArray(s.events) ? s.events : [])]
       .filter((e) => e && e.title && e.published !== false);
     const past = all.filter((e) => { const end = new Date(e.end || e.start || ''); return !isNaN(end) && end < now; })
       .sort((a, b) => new Date(b.end || b.start) - new Date(a.end || a.start)).slice(0, 6);

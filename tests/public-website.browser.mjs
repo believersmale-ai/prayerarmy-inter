@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const bundled = JSON.parse(await readFile(join(root, 'site-settings.json'), 'utf8'));
+const base = {
+  ...bundled,
+  announcement: { enabled: false },
+  event: { ...bundled.event, start: '2020-01-01T10:00:00Z', end: '2020-01-01T12:00:00Z' },
+  events: [],
+  layout: { items: [], custom: [] },
+};
+const future = {
+  ...base,
+  events: [
+    { title: 'Future programme', start: '2099-01-01T10:00:00Z', end: '2099-01-01T12:00:00Z', image: 'assets/images/FB_IMG_1790280306826.jpg' },
+    { title: 'Future programme without poster', start: '2099-02-01T10:00:00Z', end: '2099-02-01T12:00:00Z' },
+    { title: 'Private programme', start: '2099-01-02T10:00:00Z', published: false },
+  ],
+};
+const publicFiles = new Set([
+  'index.html', 'academy-landing.html', 'academy-landing.css', 'script.js',
+  'styles.css', 'template.css', 'public-polish.css', 'footer-fix.css',
+  'hero-slides.css', 'media-posts.css', 'site-extras.js', 'public-hero-slides.js',
+  'public-media-posts.js', 'agent-tools.js',
+]);
+const browser = await chromium.launch({ headless: true });
+async function pageWith(width, settings = base) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', async route => {
+    const u = new URL(route.request().url());
+    if (u.origin !== 'https://pai.test') return route.abort();
+    if (u.pathname.startsWith('/api/')) {
+      if (u.pathname === '/api/settings') return route.fulfill({ json: settings });
+      if (u.pathname === '/api/academy/catalog') return route.fulfill({ json: { courses: [] } });
+      if (u.pathname === '/api/public/media-posts') return route.fulfill({ json: { posts: [] } });
+      if (u.pathname === '/api/search') return route.fulfill({ json: { results: [] } });
+      return route.fulfill({ json: [] });
+    }
+    const path = u.pathname === '/' ? 'index.html' : u.pathname === '/academy' ? 'academy-landing.html' : u.pathname.slice(1);
+    if (!publicFiles.has(path) && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
+      return route.fulfill({ status: 404, body: 'Not found' });
+    return route.fulfill({ path: join(root, path) });
+  });
+  await page.goto('https://pai.test/');
+  await page.locator('#events-track .event-empty, #events-track .event-slide[aria-roledescription]').first().waitFor();
+  return { page, errors };
+}
+try {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    const { page, errors } = await pageWith(width);
+    const viewport = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      contentWidth: document.documentElement.scrollWidth,
+      hero: document.querySelector('#hero-section .hero-content').getBoundingClientRect().toJSON(),
+    }));
+    assert.ok(viewport.contentWidth <= viewport.width + 1, 'Horizontal document overflow at ' + width);
+    assert.ok(viewport.hero.left >= 0 && viewport.hero.right <= viewport.width + 1, 'Hero overflow at ' + width);
+    const nav = page.locator('#primary-nav');
+    const toggle = page.locator('.menu-toggle');
+    if (width <= 1120) {
+      assert.equal(await nav.isVisible(), false);
+      await toggle.click();
+      await nav.waitFor({ state: 'visible' });
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(await page.locator('#primary-nav a').first().evaluate(el => el === document.activeElement), true);
+      await page.keyboard.press('Escape');
+      await nav.waitFor({ state: 'hidden' });
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
+      await toggle.click();
+      await nav.locator('a[href="#events"]').click();
+      await nav.waitFor({ state: 'hidden' });
+      assert.equal(await page.evaluate(() => document.body.classList.contains('nav-open')), false);
+    } else {
+      assert.equal(await nav.isVisible(), true);
+      assert.equal(await toggle.isVisible(), false);
+    }
+    assert.equal(await page.locator('#quick-links a[href="/academy"]').isVisible(), true);
+    assert.equal(await page.locator('#prayer').isVisible(), false);
+    assert.equal(await page.locator('#events-track .event-empty').isVisible(), true);
+    await page.locator('#past-events').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#events-track .event-slide').count(), 0);
+    assert.equal(await page.locator('#past-grid').getByText(base.event.title).count(), 1);
+    assert.deepEqual(errors, [], 'Uncaught homepage errors at ' + width);
+    await page.close();
+  }
+  const { page, errors } = await pageWith(390, future);
+  assert.equal(await page.locator('#events-track .event-slide').count(), 2);
+  assert.equal(await page.locator('#events-track .event-no-poster').count(), 1);
+  assert.equal(await page.locator('#events-track').getByText('Private programme').count(), 0);
+  const poster = page.locator('#events-track .event-poster img').first();
+  assert.equal(await poster.evaluate(el => getComputedStyle(el).objectFit), 'contain');
+  await page.locator('#events-next').click();
+  assert.equal(await page.locator('#events-track .event-no-poster').getAttribute('aria-hidden'), 'false');
+  await page.locator('#quick-links a[href="/academy"]').click();
+  assert.equal(new URL(page.url()).pathname, '/academy');
+  assert.equal(await page.locator('.nav-links a[href="/"]').count(), 1);
+  assert.equal(await page.locator('.hero a[href="#catalog"]').count(), 1);
+  assert.deepEqual(errors, [], 'Uncaught public site errors');
+  await page.close();
+  console.log('Public website checks passed at mobile, tablet and desktop widths.');
+} finally {
+  await browser.close();
+}
