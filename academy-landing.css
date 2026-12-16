@@ -18,3 +18,12 @@
 
 /* Polished no-course state */
 .catalog-empty{grid-column:1/-1;min-height:260px;padding:clamp(24px,4vw,46px);border:1px solid #e4dac8;border-radius:18px;background:linear-gradient(120deg,#fff,#fbf7ed);display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.catalog-empty h3{font:500 clamp(1.55rem,2.6vw,2.25rem)/1.2 Georgia,serif;color:#1a2d42;margin:12px 0}.catalog-empty p{max-width:650px;color:#607184;margin:0}.catalog-empty-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}.catalog-empty-actions .btn-light{background:#fff;border:1px solid #b9c8d5;color:#193a5b}.catalog-empty-actions .btn-dark{color:#fff!important}.catalog-empty-actions a:focus-visible{outline:3px solid #d4a954;outline-offset:3px}
+
+
+/* Give first-time visitors and returning learners the same usable navigation. */
+.nav-links > a:not(.btn){padding-block:12px}
+#main [id]{scroll-margin-top:110px}
+.feature,.hero-grid>div,.catalog-empty{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1080px){#main [id]{scroll-margin-top:90px}.nav-links > a:not(.btn){padding-block:12px}}
+@media(max-width:620px){.hero-grid{padding:46px 0;min-height:0;gap:28px}.hero h1{font-size:clamp(2.3rem,9vw,3.3rem)}.hero-art{min-height:240px}.section{padding-block:48px}.actions .btn{max-width:100%;white-space:normal;text-align:center}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.btn:hover{transform:none}}
