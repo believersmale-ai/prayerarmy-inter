@@ -56,3 +56,63 @@
 }
 @media (max-width:1080px){.nav .brand .academy-crest{--crest-size:46px}}
 @media (max-width:420px){.nav .brand .academy-crest{--crest-size:40px}}
+
+/* Public Academy: same approved Prayer Army identity, with a distinct
+   teaching-focused image and original catalogue, discovery and sample lesson. */
+:root{--navy:#0a1425;--navy-deep:#08111f;--gold:#dfbd77;--cream:#f2eee4;--ink:#142137;--muted:#506071;font-family:"DM Sans",Inter,system-ui,sans-serif}
+body{background:#fffbf0}
+.container{width:min(1296px,90%)}
+.nav-wrap{background:var(--navy);border-bottom:1px solid #2e3b4d;box-shadow:none}
+.nav.container{width:min(1296px,90%);min-height:90px}
+.nav .brand{color:#fffbf0}
+.nav .brand strong{font-size:clamp(.75rem,1.1vw,.94rem)}
+.nav .brand small{color:var(--gold)}
+.nav .brand .academy-crest{--crest-size:60px}
+.nav-links>a{color:#fffbf0;font-weight:500}
+.nav-links>a:not(.btn):hover{color:var(--gold)}
+.nav-links a.btn-dark,.nav-links a.btn-dark:visited{background:transparent;border-color:var(--gold);color:var(--gold)!important;border-radius:0;box-shadow:none}
+.nav-links a.btn-dark:hover{background:var(--gold);color:var(--navy)!important}
+.nav-toggle{border:1px solid #2e3b4d;border-radius:0;background:transparent}
+.nav-toggle span{background:var(--gold)}
+.hero{background:var(--navy);color:#fffbf0}
+.hero-grid{min-height:600px;grid-template-columns:1.1fr .9fr;gap:clamp(35px,6vw,85px);padding:55px 0 62px}
+.hero h1,.section-head h2,.feature h3,.sample-intro h2,.cta h2{font-family:"Playfair Display",Georgia,serif;font-weight:400}
+.hero h1{font-size:clamp(3rem,5.1vw,5rem);line-height:1.18;letter-spacing:-.026em}
+.hero h1 em{color:var(--gold)}
+.hero p{color:#bac3d1;line-height:1.7}
+.hero-art{display:block;min-height:480px;background:linear-gradient(0deg,#0a1425a8,transparent 55%),url("/assets/images/FB_IMG_1790280284954.jpg") center 18%/cover no-repeat;border:1px solid #c7a15d;isolation:isolate}
+.hero-ring{display:none}
+.hero-note{position:absolute;bottom:0;left:0;max-width:none;width:100%;padding:38px 20px 20px;border-radius:0;background:linear-gradient(transparent,#0a1425eb);box-shadow:none;color:#fffbf0;font-size:1rem}
+.hero-note span{color:var(--gold)}
+.hero .eyebrow{font-size:.75rem;letter-spacing:.04em;display:inline-flex;align-items:center;gap:12px}
+.hero .eyebrow:before{content:"";width:28px;height:2px;display:block;background:var(--gold)}
+.btn{border-radius:0;box-shadow:none}
+.btn-gold{background:var(--gold);color:var(--navy)}
+.btn-dark,.cta,.interest-result{background:var(--navy);color:#fffbf0}
+.section{padding:clamp(50px,6vw,82px) 0}
+.section.alt,.experience-section,.faq-section,.sample-section{background:var(--cream)}
+.section:not(.hero) .eyebrow{color:#82622d}
+.interest-result .eyebrow,.cta .eyebrow{color:var(--gold)}
+.feature,.catalog-empty,.course-preview,.interest-card,.interest-result,.journey-demo,.sample-card,.faq-list details{border-radius:4px;box-shadow:none}
+.feature .icon,.interest-symbol{border-radius:0}
+.footer{background:var(--navy-deep);border-top:1px solid #c7a15d;color:#bac3d1}
+@media(max-width:1080px){
+ .nav.container{width:min(1296px,calc(100% - 40px));min-height:84px}
+ .nav .brand .academy-crest{--crest-size:50px}
+ .nav-links{background:var(--navy);border-color:#2e3b4d;border-radius:0}
+ .nav-links a:not(.btn):hover{background:#15233a;color:var(--gold)}
+ .hero-grid{grid-template-columns:1fr 1fr;gap:28px;min-height:0}
+ .hero-art{min-height:380px}
+}
+@media(max-width:740px){
+ .hero-grid{grid-template-columns:1fr;padding-block:30px 42px;gap:25px}
+ .hero-art{order:-1;display:block;min-height:290px;max-height:340px;background-position:center 20%}
+ .hero h1{font-size:clamp(2.5rem,9vw,3.4rem)}
+ .hero p{font-size:1rem}
+ .hero .actions{gap:10px}
+ .hero .actions .btn{min-height:48px}
+ .hero-note{font-size:.85rem;padding:30px 15px 13px}
+ .nav .brand .academy-crest{--crest-size:46px}
+}
+@media(max-width:360px){.nav .brand .academy-crest{--crest-size:39px}.nav .brand strong{font-size:.64rem}.hero-art{min-height:230px}}
+.section .interest-result .eyebrow{color:var(--gold)}

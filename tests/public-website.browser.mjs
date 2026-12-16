@@ -52,7 +52,7 @@ async function pageWith(width, settings = base) {
   return { page, errors };
 }
 try {
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const width of [320, 390, 430, 768, 1024, 1200, 1280, 1440]) {
     const { page, errors } = await pageWith(width);
     const viewport = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
@@ -74,7 +74,7 @@ try {
     assert.equal(logoBounds.width, logoBounds.height, 'Header crest should remain circular');
     const nav = page.locator('#primary-nav');
     const toggle = page.locator('.menu-toggle');
-    if (width <= 1120) {
+    if (width <= 1279) {
       assert.equal(await nav.isVisible(), false);
       await toggle.click();
       await nav.waitFor({ state: 'visible' });
@@ -93,6 +93,14 @@ try {
       assert.equal(await toggle.isVisible(), false);
     }
     assert.equal(await page.locator('#quick-links a[href="/academy"]').isVisible(), true);
+    assert.equal(await page.locator('#quick-links .quick-grid > a:visible').count(), 4);
+    assert.equal(await page.locator('#quick-links #hero-btn-visit').getAttribute('href'), '#connect');
+    assert.equal(await page.locator('#hero-section .hero-media').evaluate(el => getComputedStyle(el).backgroundImage.includes('FB_IMG_1790281547438.jpg')), true);
+    assert.equal(await page.locator('#about').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(10, 20, 37)');
+    assert.equal(await page.locator('#sermons').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(242, 238, 228)');
+    assert.equal(await page.locator('#footer').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(8, 17, 31)');
+    assert.equal(await page.locator('#footer .footer-brand').getAttribute('data-logo-kind'), 'crest');
+    assert.equal(await page.locator('#footer .brand-wordmark').isVisible(), true);
     assert.equal(await page.locator('#prayer').isVisible(), false);
     assert.equal(await page.locator('#events-track .event-empty').isVisible(), true);
     await page.locator('#past-events').waitFor({ state: 'visible' });
@@ -117,11 +125,19 @@ try {
   await page.close();
   const custom = await pageWith(390, {
     ...base, general: { ...base.general, logoUrl: '/assets/images/statement-of-faith.jpg' },
+    hero: { ...base.hero, bgImage: 'assets/images/FB_IMG_1790281482379.jpg', btnVisitText: 'Meet our church', btnVisitLink: '#contact' },
+    foundation: { ...base.foundation, missionText: 'An administrator-edited mission statement.' },
   });
   const customBrand = custom.page.locator('#top .brand');
   assert.equal(await customBrand.getAttribute('data-logo-kind'), 'custom');
   assert.equal(await customBrand.locator('.brand-wordmark').isVisible(), false);
   assert.equal(await customBrand.locator('#site-logo-header').evaluate(el => getComputedStyle(el).objectFit), 'contain');
+  assert.equal(await custom.page.locator('#footer .footer-brand').getAttribute('data-logo-kind'), 'custom');
+  assert.equal(await custom.page.locator('#footer .brand-wordmark').isVisible(), false);
+  assert.equal(await custom.page.locator('#quick-links #hero-btn-visit').getAttribute('href'), '#contact');
+  assert.equal(await custom.page.locator('#hero-visit-label').textContent(), 'Meet our church');
+  assert.equal(await custom.page.locator('#about-mission-summary').textContent(), 'An administrator-edited mission statement.');
+  assert.ok((await custom.page.locator('#hero-section .hero-media').evaluate(el => getComputedStyle(el).backgroundImage)).includes('FB_IMG_1790281482379.jpg'));
   assert.deepEqual(custom.errors, []);
   await custom.page.close();
   console.log('Public website checks passed at mobile, tablet and desktop widths.');

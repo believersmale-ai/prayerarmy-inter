@@ -15,11 +15,11 @@
     "btnPrimaryLink": "#sermons",
     "btnSecondaryText": "Watch Live",
     "btnSecondaryLink": "#live",
-    "bgImage": "assets/images/FB_IMG_1790281482379.jpg"
+    "bgImage": "assets/images/FB_IMG_1790281547438.jpg"
   },
   "about": {
     "eyebrow": "WELCOME TO PAI",
-    "heading": "A people of **prayer, faith and purpose.**",
+    "heading": "A people of prayer, **faith and purpose.**",
     "p1": "Prayer Army International is a prophetic church headquartered in the Upper West Region of Ghana and founded by Prophet Suglo Prosper.",
     "p2": "The ministry's public identity is centered on prayer, prophetic ministry, worship, teaching and the transformation of lives through the message of Jesus Christ.",
     "founderName": "PROPHET SUGLO PROSPER",
@@ -173,8 +173,8 @@
     "footerCredit": "Built for ministry, media & mission.",
     "quick1Title": "Latest Sermons",
     "quick1Copy": "Watch and listen to messages",
-    "quick2Title": "Live Services",
-    "quick2Copy": "Join services online",
+    "quick2Title": "Watch live",
+    "quick2Copy": "Worship with us online",
     "quick3Title": "Upcoming Events",
     "quick3Copy": "Discover ministry programs",
     "quick4Title": "Prayer Request",

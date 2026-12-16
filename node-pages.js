@@ -317,7 +317,6 @@ export function registerPages(
       f.phone,
       f.email,
       "",
-      `Prayer request: ${o}/#prayer`,
       `Connect: ${o}/#connect`,
       "",
     );
@@ -340,8 +339,22 @@ export function registerPages(
       lines.push(`- [${key}](${o}${path})`);
     return lines.join("\n") + "\n";
   };
+  // Use the same approved identity on public information/utility pages. A
+  // custom CMS logo remains uncropped and is escaped before rendering.
+  const documentHeader = (f) => {
+    const logo = f.logo || "/assets/images/prayer-army-logo.png";
+    let bundled = false;
+    try {
+      const url = new URL(logo, f.o);
+      bundled = url.origin === f.o && /^\/assets\/images\/prayer-army-logo(?:\.original)?\.png$/i.test(url.pathname);
+    } catch { /* never crop a custom or invalid URL */ }
+    const wordmark = f.name === "Prayer Army International"
+      ? "<strong>Prayer Army</strong><small>International</small>"
+      : `<strong>${escape(f.name)}</strong>`;
+    return `<header class="document-header" data-public-document-header><div class="document-nav"><a class="document-brand" data-logo-kind="${bundled ? "crest" : "custom"}" href="/" aria-label="${escape(f.name)} home"><span class="document-emblem"><img src="${escape(logo)}" alt="${bundled ? "" : escape(f.name)}"></span><span class="document-wordmark">${wordmark}</span></a><nav aria-label="Public navigation"><a href="/about">About</a><a href="/contact">Contact</a><a class="document-home" href="/">Back to website</a></nav></div></header>`;
+  };
   const shell = (title, body, f) =>
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} | ${escape(f.name)}</title><meta name="description" content="${escape(f.description)}"><link rel="stylesheet" href="/styles.css"><style>main{max-width:960px;margin:auto;padding:6rem 1.5rem}p{white-space:pre-line}nav{display:flex;gap:1rem;padding:1.5rem}article{margin:2rem 0}</style></head><body><nav><a href="/">Home</a><a href="/about">About</a><a href="/contact">Contact</a></nav><main><h1>${escape(title)}</h1>${body}</main><script src="/agent-tools.js" defer></script></body></html>`;
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} | ${escape(f.name)}</title><meta name="description" content="${escape(f.description)}"><link rel="icon" href="${escape(f.logo || "/assets/images/prayer-army-logo.png")}"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/public-polish.css?v=20261216-prophetic"></head><body class="public-document">${documentHeader(f)}<main class="document-main"><h1>${escape(title)}</h1>${body}</main><script src="/agent-tools.js" defer></script></body></html>`;
   const page = route(async (req, res) => {
     if (req.path !== "/" && req.path.endsWith("/"))
       return res.redirect(301, req.path.replace(/\/$/, ""));
@@ -370,7 +383,7 @@ export function registerPages(
     else if (page === "contact")
       html = shell(
         "Contact",
-        `<p>${escape(f.address)}</p><p>${escape(f.phone)}</p><p>${escape(f.email)}</p><p><a href="/#prayer">Send a prayer request</a></p><p><a href="/#connect">Connect with us</a></p>`,
+        `<p>${escape(f.address)}</p><p>${escape(f.phone)}</p><p>${escape(f.email)}</p><p><a href="/#connect">Connect with us</a></p>`,
         f,
       );
     else
@@ -378,6 +391,10 @@ export function registerPages(
         join(root, page === "home" ? "index.html" : page + ".html"),
         "utf8",
       );
+    // Policy files also work as static pages, using the official bundled
+    // crest. On the server, match the administrator-selected public logo.
+    if (page === "privacy" || page === "terms")
+      html = html.replace(/<header\b[^>]*data-public-document-header[^>]*>[\s\S]*?<\/header>/i, () => documentHeader(f));
     html = html.replaceAll("https://YOUR-DOMAIN.com", f.o);
     if (page === "home") {
       const set = (pattern, value) => {
