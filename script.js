@@ -309,19 +309,85 @@ header?.addEventListener('focusout', e => {
   if (nav?.classList.contains('open') && e.relatedTarget && !header.contains(e.relatedTarget)) setMenu(false);
 });
 compactNav.addEventListener('change', () => setMenu(false));
-const onScroll = () => header?.classList.toggle('scrolled', scrollY > 30);
-onScroll();
-addEventListener('scroll', onScroll, { passive: true });
+// Public scrolling: one passive listener and at most one viewport update per frame.
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+const preferredScrollBehavior = () => motionPreference.matches ? 'auto' : 'smooth';
+const scrollFill = $('#page-scroll-fill'), topButton = $('#return-to-top');
+let scrollFrame = 0;
+let scrollTargets = [];
+let lastActiveSection = null;
+const scrollFraction = (offset, height, viewport) => {
+  const range = height - viewport;
+  return range > 0 ? Math.max(0, Math.min(1, offset / range)) : 0;
+};
+// Use actual section positions, not menu order: CMS sections can be rearranged.
+const activeScrollSection = (positions, marker) => {
+  let next = null, first = null;
+  positions.forEach(item => {
+    if (!first || item.top < first.top) first = item;
+    if (item.top <= marker && (!next || item.top > next.top)) next = item;
+  });
+  return (next || first)?.id || '';
+};
+const updateScrollChrome = () => {
+  scrollFrame = 0;
+  const root = document.documentElement, y = window.scrollY;
+  const viewport = root.clientHeight || innerHeight;
+  const progress = scrollFraction(y, root.scrollHeight, viewport);
+  const marker = (header?.offsetHeight || 78) + viewport * .25;
+  const positions = scrollTargets.flatMap(({ target, link }) => {
+    if (link.hidden || link.classList.contains('pai-off') || target.hidden || target.classList.contains('pai-off') || !target.getClientRects().length) return [];
+    return [{ id: target.id, top: target.getBoundingClientRect().top }];
+  });
+  const active = activeScrollSection(positions, marker);
+  // Read layout above, then make visual changes. The header keeps its dimensions.
+  header?.classList.toggle('scrolled', y > 30);
+  if (scrollFill) scrollFill.style.transform = `scaleX(${progress})`;
+  if (topButton) topButton.hidden = y < Math.max(600, viewport);
+  if (active !== lastActiveSection) {
+    lastActiveSection = active;
+    scrollTargets.forEach(({ link, target }) => {
+      const isActive = target.id === active && !link.hidden && !link.classList.contains('pai-off');
+      link.classList.toggle('active', isActive);
+      if (isActive) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+};
+const scheduleScrollChrome = () => {
+  if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScrollChrome);
+};
+const refreshScrollTargets = () => {
+  scrollTargets = $$('#primary-nav a[href^="#"]').flatMap(link => {
+    const target = document.getElementById(link.getAttribute('href').slice(1));
+    return target ? [{ link, target }] : [];
+  });
+  lastActiveSection = null;
+  scheduleScrollChrome();
+};
+addEventListener('scroll', scheduleScrollChrome, { passive: true });
+topButton?.addEventListener('click', () => {
+  // Moving focus before scrolling also works for keyboard/screen-reader users.
+  header?.querySelector('.brand')?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
+});
 
 // Keep fixed navigation and in-page anchors aligned, including after a resize.
 const syncHeaderOffset = () => {
   const headerH = header ? header.offsetHeight : 78;
   document.documentElement.style.setProperty('--header-h', headerH + 'px');
+  scheduleScrollChrome();
 };
 addEventListener('resize', syncHeaderOffset);
 addEventListener('load', syncHeaderOffset);
-if (header && typeof ResizeObserver !== 'undefined') new ResizeObserver(syncHeaderOffset).observe(header);
+if (typeof ResizeObserver !== 'undefined') {
+  const resizeObserver = new ResizeObserver(syncHeaderOffset);
+  if (header) resizeObserver.observe(header);
+  // Late-loading images, CMS cards and font changes can alter the page length.
+  if (document.body) resizeObserver.observe(document.body);
+}
 syncHeaderOffset();
+refreshScrollTargets();
 
 // Announcement popup
 const announceModal = $('#announce-modal'), announceBackdrop = $('#announce-backdrop'), announceClose = $('#announce-modal-close');
@@ -336,23 +402,63 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && announceModal && !a
 
 const heroMedia = $('#hero-media');
 
-// Scroll-spy
-const navLinks = $$('.nav a[href^="#"]');
-const spy = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) navLinks.forEach(a => {
-    const active = a.getAttribute('href') === '#' + e.target.id;
-    a.classList.toggle('active', active);
-    if (active) a.setAttribute('aria-current', 'location');
-    else a.removeAttribute('aria-current');
+// Small, one-time entrances on individual content blocks. Nothing is ever
+// pre-hidden; deep links, keyboard navigation and unsupported browsers still
+// see the entire page immediately.
+const scrollEntranceSelectors = [
+  '.quick-grid > a', '.section-head', '.about-photo', '.about-copy',
+  '.sermon-feature', '.mini-sermon', '.messages-archive-head',
+  '.foundation-card', '.faith-media', '.faith-copy', '.story-card',
+  '.live-card', '.pathway', '.events-rolling', '.event-photo-stack',
+  '.weekly-head', '.past-card', '.gallery-grid > figure',
+  '#connect .prayer-copy', '#give .give-intro', '#give .give-photo',
+  '#give .give-options-head', '#give .pay-card', '#give .momo-box',
+  '#give .support-pathway', '.locations-grid > *', '.contact-card',
+  '.contact-social-card'
+].map(selector => '#main ' + selector).join(',');
+const enteredScrollBlocks = new WeakSet();
+let entranceObserver = null;
+const refreshScrollEntrances = () => {
+  entranceObserver?.disconnect();
+  entranceObserver = null;
+  if (motionPreference.matches || typeof IntersectionObserver === 'undefined') return;
+  entranceObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      entranceObserver?.unobserve(el);
+      if (enteredScrollBlocks.has(el)) return;
+      enteredScrollBlocks.add(el);
+      // Don't shift or fade content while somebody is already interacting with it.
+      if (el.contains(document.activeElement)) return;
+      el.classList.add('pai-scroll-enter');
+      const finish = event => {
+        if (event.target !== el || event.animationName !== 'pai-content-enter') return;
+        el.classList.remove('pai-scroll-enter');
+        el.removeEventListener('animationend', finish);
+        el.removeEventListener('animationcancel', finish);
+      };
+      el.addEventListener('animationend', finish);
+      el.addEventListener('animationcancel', finish);
+    });
+  }, { rootMargin: '0px 0px -4% 0px', threshold: 0 });
+  $$(scrollEntranceSelectors).forEach(el => {
+    if (!enteredScrollBlocks.has(el) && !el.closest('[hidden], .pai-off')) entranceObserver.observe(el);
   });
-}), { rootMargin: '-45% 0px -50% 0px' });
-navLinks.forEach(a => { const s = $(a.getAttribute('href')); s && spy.observe(s); });
-
-// Reveal on scroll
-const rv = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) { e.target.classList.add('in'); rv.unobserve(e.target); }
-}), { threshold: .12 });
-$$('.reveal').forEach(el => rv.observe(el));
+};
+motionPreference.addEventListener('change', () => {
+  $$('.pai-scroll-enter').forEach(el => el.classList.remove('pai-scroll-enter'));
+  refreshScrollEntrances();
+});
+document.addEventListener('pai:settings', () => {
+  // Other settings listeners may render cards; defer to the next frame so
+  // custom ordering and newly published content are both included.
+  requestAnimationFrame(() => {
+    refreshScrollTargets();
+    refreshScrollEntrances();
+  });
+});
+refreshScrollEntrances();
 
 // Countdown timers (one per event slide)
 let countdownTimer = null;
@@ -1712,7 +1818,7 @@ const archiveFallback = (slot) => {
 };
 const scrollToArchive = () => {
   const el = $('#messages-archive');
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (el) el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
 };
 
 document.addEventListener('click', (e) => {
@@ -2159,7 +2265,7 @@ const loadMessages = async () => {
       const target = messagesList.querySelector(`[data-id="${CSS.escape(wanted)}"]`);
       if (target) setTimeout(() => {
         target.classList.add('is-target');
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
       }, 400);
     }
   } catch {

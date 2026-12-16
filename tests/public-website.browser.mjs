@@ -28,8 +28,8 @@ const publicFiles = new Set([
   'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
 const browser = await chromium.launch({ headless: true });
-async function pageWith(width, settings = base) {
-  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+async function pageWith(width, settings = base, reducedMotion = 'reduce') {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
@@ -167,6 +167,43 @@ try {
     assert.deepEqual(upload.errors, []);
     await upload.page.close();
   }
+  // Scroll controls use real scroll distance, preserve all content, and
+  // honour the device's reduced-motion preference.
+  const scrollTest = await pageWith(390);
+  assert.equal(await scrollTest.page.locator('#return-to-top').isVisible(), false);
+  assert.equal(await scrollTest.page.locator('#give > .container.reveal').evaluate(el => getComputedStyle(el).opacity), '1');
+  await scrollTest.page.evaluate(() => document.querySelector('#give').scrollIntoView({ behavior: 'instant', block: 'start' }));
+  await scrollTest.page.waitForFunction(() => document.querySelector('#primary-nav a[href="#give"]').getAttribute('aria-current') === 'location');
+  assert.equal(await scrollTest.page.locator('#return-to-top').isVisible(), true);
+  assert.ok(await scrollTest.page.locator('#page-scroll-fill').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a > 0));
+  assert.ok(await scrollTest.page.evaluate(() => document.querySelector('#give').getBoundingClientRect().top >= document.querySelector('#top').getBoundingClientRect().bottom - 2));
+  assert.equal(await scrollTest.page.locator('.pai-scroll-enter').count(), 0);
+  await scrollTest.page.locator('#return-to-top').click();
+  await scrollTest.page.waitForFunction(() => scrollY < 2);
+  assert.equal(await scrollTest.page.locator('#return-to-top').isVisible(), false);
+  assert.equal(await scrollTest.page.locator('#top .brand').evaluate(el => document.activeElement === el), true);
+  assert.deepEqual(scrollTest.errors, []);
+  await scrollTest.page.close();
+
+  const motion = await pageWith(390, base, 'no-preference');
+  await motion.page.evaluate(() => {
+    const target = document.querySelector('#give .give-intro');
+    window.giveEntrances = 0;
+    new MutationObserver(() => {
+      if (target.classList.contains('pai-scroll-enter')) window.giveEntrances++;
+    }).observe(target, { attributes: true, attributeFilter: ['class'] });
+    target.scrollIntoView({ behavior: 'instant', block: 'center' });
+  });
+  await motion.page.waitForFunction(() => window.giveEntrances >= 1);
+  await motion.page.locator('#give .give-intro.pai-scroll-enter').waitFor({ state: 'detached' });
+  await motion.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await motion.page.evaluate(() => document.querySelector('#give .give-intro').scrollIntoView({ behavior: 'instant', block: 'center' }));
+  await motion.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await motion.page.evaluate(() => window.giveEntrances), 1);
+  assert.equal(await motion.page.locator('#give > .container.reveal').evaluate(el => getComputedStyle(el).opacity), '1');
+  assert.deepEqual(motion.errors, []);
+  await motion.page.close();
+
   const noGiving = await pageWith(320, { ...base, giving: { ...base.giving, methods: [], momo: '', link: '', note: '' } });
   assert.equal(await noGiving.page.locator('#give-link-btn').getAttribute('href'), '#connect');
   assert.equal(await noGiving.page.locator('#give-options').isVisible(), true);
