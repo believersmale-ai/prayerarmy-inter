@@ -993,10 +993,24 @@ const applySettings = (s) => {
     }));
   }
 
-  // Church Logo (header, footer, favicon)
+  // Church logo: show the original bundled crest with a readable wordmark.
+  // Custom uploads retain their complete aspect ratio and are never cropped.
+  const logoHeader = $('#site-logo-header');
+  if (logoHeader) {
+    const logoSource = s.general?.logoUrl || 'assets/images/prayer-army-logo.png';
+    logoHeader.src = logoSource;
+    const brand = logoHeader.closest('.brand');
+    if (brand) {
+      let bundled = false;
+      try {
+        const url = new URL(logoSource, location.href);
+        bundled = url.origin === location.origin && /^\/assets\/images\/prayer-army-logo(?:\.original)?\.png$/i.test(url.pathname);
+      } catch { /* Custom or invalid URL: do not crop it. */ }
+      brand.dataset.logoKind = bundled ? 'crest' : 'custom';
+    }
+  }
   if (s.general?.logoUrl) {
-    const logoHeader = $('#site-logo-header'), logoFooter = $('#site-logo-footer'), favicon = $('#site-favicon');
-    if (logoHeader) logoHeader.src = s.general.logoUrl;
+    const logoFooter = $('#site-logo-footer'), favicon = $('#site-favicon');
     if (logoFooter) logoFooter.src = s.general.logoUrl;
     if (favicon) favicon.href = s.general.logoUrl;
   }

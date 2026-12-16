@@ -27,3 +27,32 @@
 @media(max-width:1080px){#main [id]{scroll-margin-top:90px}.nav-links > a:not(.btn){padding-block:12px}}
 @media(max-width:620px){.hero-grid{padding:46px 0;min-height:0;gap:28px}.hero h1{font-size:clamp(2.3rem,9vw,3.3rem)}.hero-art{min-height:240px}.section{padding-block:48px}.actions .btn{max-width:100%;white-space:normal;text-align:center}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}.btn:hover{transform:none}}
+
+
+/* Use the official seal alongside the Academy wordmark, matching the church
+   header identity without distorting or duplicating the small printed name. */
+.nav .brand .academy-crest {
+  --crest-size: 54px;
+  display: block;
+  position: relative;
+  flex: 0 0 var(--crest-size);
+  width: var(--crest-size);
+  height: var(--crest-size);
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #b48a3b;
+  background: #dec48e;
+}
+.nav .brand .academy-crest img {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--crest-size) * 191 / 64);
+  height: calc(var(--crest-size) * 115 / 64);
+  max-width: none;
+  max-height: none;
+  transform: translateX(-50%);
+  object-fit: fill;
+}
+@media (max-width:1080px){.nav .brand .academy-crest{--crest-size:46px}}
+@media (max-width:420px){.nav .brand .academy-crest{--crest-size:40px}}
