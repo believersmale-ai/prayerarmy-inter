@@ -61,6 +61,17 @@ try {
     }));
     assert.ok(viewport.contentWidth <= viewport.width + 1, 'Horizontal document overflow at ' + width);
     assert.ok(viewport.hero.left >= 0 && viewport.hero.right <= viewport.width + 1, 'Hero overflow at ' + width);
+    const brand = page.locator('#top .brand');
+    assert.equal(await brand.getAttribute('data-logo-kind'), 'crest');
+    assert.equal(await brand.locator('.brand-wordmark').isVisible(), true);
+    const logoBounds = await brand.evaluate(el => {
+      const brandRect = el.getBoundingClientRect();
+      const searchRect = document.querySelector('#open-search').getBoundingClientRect();
+      const emblem = el.querySelector('.brand-emblem').getBoundingClientRect();
+      return { right: brandRect.right, searchLeft: searchRect.left, width: emblem.width, height: emblem.height };
+    });
+    assert.ok(logoBounds.right <= logoBounds.searchLeft, 'Brand overlaps header actions at ' + width);
+    assert.equal(logoBounds.width, logoBounds.height, 'Header crest should remain circular');
     const nav = page.locator('#primary-nav');
     const toggle = page.locator('.menu-toggle');
     if (width <= 1120) {
@@ -104,6 +115,15 @@ try {
   assert.equal(await page.locator('.hero a[href="#catalog"]').count(), 1);
   assert.deepEqual(errors, [], 'Uncaught public site errors');
   await page.close();
+  const custom = await pageWith(390, {
+    ...base, general: { ...base.general, logoUrl: '/assets/images/statement-of-faith.jpg' },
+  });
+  const customBrand = custom.page.locator('#top .brand');
+  assert.equal(await customBrand.getAttribute('data-logo-kind'), 'custom');
+  assert.equal(await customBrand.locator('.brand-wordmark').isVisible(), false);
+  assert.equal(await customBrand.locator('#site-logo-header').evaluate(el => getComputedStyle(el).objectFit), 'contain');
+  assert.deepEqual(custom.errors, []);
+  await custom.page.close();
   console.log('Public website checks passed at mobile, tablet and desktop widths.');
 } finally {
   await browser.close();

@@ -316,3 +316,93 @@ html { scroll-padding-top: 0; }
 }
 
 #events .past-card img { object-fit: contain; background: #e9e2d6; aspect-ratio: 4/3; }
+
+
+/* Header identity: the official 191 × 115 artwork combines the seal and
+   tiny lettering. Frame its original seal, and typeset the name alongside.
+   A CMS-uploaded logo is shown in full, without cropping or duplicate text. */
+#top .brand {
+  --crest-size: 54px;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 11px;
+  text-decoration: none;
+  min-width: 0;
+  color: #fff;
+}
+#top .brand-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+#top .brand-wordmark { display: none; }
+#top .brand[data-logo-kind="crest"] .brand-emblem {
+  position: relative;
+  width: var(--crest-size);
+  height: var(--crest-size);
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow: 0 0 0 1px #c6a15b;
+  background: #dec48e;
+}
+#top .brand[data-logo-kind="crest"] #site-logo-header {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--crest-size) * 191 / 64);
+  height: calc(var(--crest-size) * 115 / 64);
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  transform: translateX(-50%);
+  filter: none;
+}
+#top .brand[data-logo-kind="crest"] .brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+#top .brand-wordmark strong {
+  color: #fffefa;
+  font-family: var(--pai-serif);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+#top .brand-wordmark > span {
+  color: var(--pai-gold-light);
+  font-family: var(--pai-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+#top .brand[data-logo-kind="custom"] #site-logo-header {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 200px;
+  max-height: 60px;
+  object-fit: contain;
+  filter: none;
+}
+@media (max-width:1120px) {
+  #top .brand { --crest-size: 46px; gap: 9px; }
+  #top .brand-wordmark strong { font-size: 17px; }
+  #top .brand-wordmark > span { font-size: 9px; letter-spacing: .12em; }
+  #top .brand[data-logo-kind="custom"] #site-logo-header { max-height: 50px; max-width: 170px; }
+}
+@media (max-width:360px) {
+  #top .brand { --crest-size: 40px; gap: 7px; }
+  #top .brand-wordmark strong { font-size: 15px; }
+  #top .brand-wordmark > span { font-size: 8px; letter-spacing: .1em; }
+  #top .brand[data-logo-kind="custom"] #site-logo-header { max-width: 146px; max-height: 46px; }
+  .site-header .nav-wrap { gap: 8px; }
+}
