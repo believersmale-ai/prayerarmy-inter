@@ -25,7 +25,7 @@ const publicFiles = new Set([
   'index.html', 'academy-landing.html', 'academy-landing.css', 'script.js',
   'styles.css', 'template.css', 'public-polish.css', 'footer-fix.css',
   'hero-slides.css', 'media-posts.css', 'site-extras.js', 'public-hero-slides.js',
-  'public-media-posts.js', 'agent-tools.js',
+  'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
 const browser = await chromium.launch({ headless: true });
 async function pageWith(width, settings = base) {
@@ -42,7 +42,15 @@ async function pageWith(width, settings = base) {
       if (u.pathname === '/api/search') return route.fulfill({ json: { results: [] } });
       return route.fulfill({ json: [] });
     }
-    const path = u.pathname === '/' ? 'index.html' : u.pathname === '/academy' ? 'academy-landing.html' : u.pathname.slice(1);
+    if (u.pathname === '/assets/images/test-uploaded-seal.svg') return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" fill="white"/><circle cx="64" cy="64" r="62" fill="black"/><circle cx="64" cy="64" r="46" fill="none" stroke="#dfbd77" stroke-width="3"/></svg>',
+    });
+    if (u.pathname === '/assets/images/test-square-art.svg') return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="black"/></svg>',
+    });
+    const path = u.pathname === '/'  ? 'index.html' : u.pathname === '/academy' ? 'academy-landing.html' : u.pathname.slice(1);
     if (!publicFiles.has(path) && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
       return route.fulfill({ status: 404, body: 'Not found' });
     return route.fulfill({ path: join(root, path) });
@@ -140,6 +148,25 @@ try {
   assert.ok((await custom.page.locator('#hero-section .hero-media').evaluate(el => getComputedStyle(el).backgroundImage)).includes('FB_IMG_1790281482379.jpg'));
   assert.deepEqual(custom.errors, []);
   await custom.page.close();
+  for (const [file, kind] of [['test-uploaded-seal.svg', 'uploaded-crest'], ['test-square-art.svg', 'custom-square']]) {
+    const upload = await pageWith(390, { ...base, general: { ...base.general, logoUrl: '/assets/images/' + file } });
+    const brand = upload.page.locator('#top .brand');
+    await upload.page.locator('#top .brand[data-logo-kind="' + kind + '"]').waitFor();
+    assert.equal(await brand.locator('.brand-wordmark').isVisible(), true);
+    const emblem = brand.locator('.brand-emblem');
+    if (kind === 'uploaded-crest') assert.equal(await emblem.evaluate(el => getComputedStyle(el).borderRadius), '50%');
+    else assert.notEqual(await emblem.evaluate(el => getComputedStyle(el).borderRadius), '50%');
+    const fits = await brand.evaluate(el => el.getBoundingClientRect().right <= document.querySelector('#open-search').getBoundingClientRect().left);
+    assert.ok(fits, 'uploaded crest must not overlap header controls');
+    await upload.page.locator('#footer .footer-brand').scrollIntoViewIfNeeded();
+    await upload.page.locator('#footer .footer-brand[data-logo-kind="' + kind + '"]').waitFor();
+    assert.equal(await upload.page.locator('#footer .brand-wordmark').isVisible(), true);
+    await upload.page.goto('https://pai.test/academy');
+    await upload.page.locator('.nav .brand[data-logo-kind="' + kind + '"]').waitFor();
+    assert.equal(await upload.page.locator('.nav .brand strong').isVisible(), true);
+    assert.deepEqual(upload.errors, []);
+    await upload.page.close();
+  }
   console.log('Public website checks passed at mobile, tablet and desktop widths.');
 } finally {
   await browser.close();

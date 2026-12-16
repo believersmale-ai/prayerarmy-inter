@@ -116,3 +116,19 @@ body{background:#fffbf0}
 }
 @media(max-width:360px){.nav .brand .academy-crest{--crest-size:39px}.nav .brand strong{font-size:.64rem}.hero-art{min-height:230px}}
 .section .interest-result .eyebrow{color:var(--gold)}
+
+/* Display the same published logo as the main church header, rather than
+   a different bundled mark after the site manager uploads a custom seal. */
+.nav .brand[data-logo-kind="uploaded-crest"] .academy-crest{background:transparent;border-radius:50%}
+.nav .brand[data-logo-kind="custom-square"] .academy-crest{background:transparent;border-radius:0;box-shadow:none}
+.nav .brand:is([data-logo-kind="uploaded-crest"],[data-logo-kind="custom-square"]) .academy-crest img{
+  position:static;transform:none;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;
+}
+.nav .brand[data-logo-kind="custom"] .academy-crest{
+  flex:0 1 auto;width:auto;height:auto;min-width:0;overflow:visible;border-radius:0;box-shadow:none;background:none;
+}
+.nav .brand[data-logo-kind="custom"] .academy-crest img{
+  display:block;position:static;transform:none;width:auto;height:auto;max-height:62px;max-width:min(180px,44vw);object-fit:contain;
+}
+.nav .brand[data-logo-kind="custom"] strong{display:none}
+@media(max-width:420px){.nav .brand[data-logo-kind="custom"] .academy-crest img{max-height:50px}}
