@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="media-posts.css">
   <link rel="stylesheet" href="hero-slides.css">
   <link rel="stylesheet" href="footer-fix.css">
-  <link rel="stylesheet" href="public-polish.css?v=20261216-support">
+  <link rel="stylesheet" href="public-polish.css?v=20261216-giving">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -435,24 +435,29 @@
               <a class="btn btn-gold" id="give-link-btn" href="#connect" data-support-inquiry="giving"><span id="give-link-label">Contact us about giving</span><span aria-hidden="true">→</span></a>
               <a class="btn btn-ghost" id="give-methods-link" href="#give-options" hidden>Other ways to give <span aria-hidden="true">↓</span></a>
             </div>
-            <p class="give-status" id="give-status">Ask the ministry for official giving instructions.</p>
           </div>
           <figure class="give-photo">
             <img src="assets/images/FB_IMG_1790280370618.jpg" alt="Prayer Army International gathering outdoors in Ghana" width="2048" height="932" loading="lazy" decoding="async">
           </figure>
         </div>
 
-        <div class="give-options" id="give-options" aria-labelledby="give-options-heading" hidden>
+        <div class="give-options" id="give-options" role="region" aria-labelledby="give-options-heading">
           <div class="give-options-head">
             <h3 id="give-options-heading">Ways to give</h3>
-            <p>Use the ministry's published giving details. Confirm the recipient before completing a transfer.</p>
+            <p id="give-options-intro" hidden>Choose from the ministry’s published giving methods.</p>
           </div>
           <div class="pay-grid" id="pay-grid" hidden></div>
-          <div class="momo-box" id="give-momo-box" hidden>
-            <span class="momo-badge" id="give-momo-badge">MOBILE MONEY / PARTNERSHIP</span>
+          <article class="momo-box" id="give-momo-box" hidden>
+            <h4 class="momo-badge" id="give-momo-badge">Mobile money / partnership</h4>
             <p id="give-momo-text"></p>
-          </div>
+            <button class="pay-copy" type="button" id="give-momo-copy">Copy instructions</button>
+          </article>
           <p class="pay-note" id="pay-note" hidden></p>
+          <div class="give-options-footer">
+            <p class="give-status" id="give-status">Giving details are not currently published. Contact the ministry for official instructions.</p>
+            <p id="give-recipient-reminder" hidden>Confirm the recipient and payment details before sending your gift.</p>
+            <a href="#connect" id="give-help-link" data-support-inquiry="giving">Giving enquiries <span aria-hidden="true">→</span></a>
+          </div>
         </div>
 
         <div class="support-pathways" aria-label="Support in other ways">
@@ -580,7 +585,7 @@
 
   <div id="toast-container"></div>
   <script src="/public-brand.js?v=20261216-seal"></script>
-  <script src="script.js?v=20261216-support"></script>
+  <script src="script.js?v=20261216-giving"></script>
   <script src="site-extras.js"></script>
   <script src="agent-tools.js" defer></script>
   <script src="public-media-posts.js" defer></script>

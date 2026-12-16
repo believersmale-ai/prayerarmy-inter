@@ -90,12 +90,12 @@ test('circular display mask is allowed only for blank corners on a square seal',
 
 
 test('support section preserves administrator-controlled giving hooks and uses the existing enquiry form', () => {
-  for (const id of ['give','give-heading','give-info-text','give-link-btn','give-link-label','give-options','give-methods-link','give-status','pay-grid','pay-note','give-momo-box','give-momo-text','give-momo-badge','connect-form'])
+  for (const id of ['give','give-heading','give-info-text','give-link-btn','give-link-label','give-options','give-methods-link','give-status','pay-grid','pay-note','give-momo-box','give-momo-text','give-momo-badge','give-momo-copy','give-options-intro','give-recipient-reminder','give-help-link','connect-form'])
     assert.ok(ids.includes(id), id);
   assert.match(home, /data-support-inquiry="partnership"/);
   assert.match(home, /data-support-inquiry="volunteer"/);
   assert.match(script, /renderGivingOptions\(s\.giving\)/);
-  assert.match(script, /renderPayMethods\(giving\.methods\)/);
+  assert.match(script, /renderPayMethods\(giving\.methods, link\)/);
   assert.match(script, /safeHref\(giving\.link\)/);
   assert.match(script, /syncSupportInquiryLinks\(\)/);
   assert.match(script, /getElementById\(id\)/);
@@ -115,6 +115,8 @@ test('giving actions reflect configured payment options and never fabricate chec
     $: selector => element(selector.slice(1)),
     renderPayMethods: methods => Array.isArray(methods) ? methods.length : 0,
     safeHref: value => typeof value === 'string' && !value.startsWith('javascript:') ? value : '',
+    givingWebUrl: value => /^https?:\/\//i.test(value) ? new URL(value) : null,
+    configureGivingCopy() {},
     URL, location: { href: 'https://pai.test/' },
     document: { getElementById: id => id === 'give' || id === 'give-options' ? element(id) : null },
     config: {},
@@ -126,7 +128,9 @@ test('giving actions reflect configured payment options and never fabricate chec
   apply({});
   assert.equal(element('give-link-btn').href, '#connect');
   assert.equal(element('give-link-label').textContent, 'Contact us about giving');
-  assert.equal(element('give-options').hidden, true);
+  assert.equal(element('give-options').hidden, false);
+  assert.equal(element('give-options-intro').hidden, true);
+  assert.equal(element('give-recipient-reminder').hidden, true);
   assert.equal(element('give-status').hidden, false);
   apply({ momo: 'Published details', note: 'Ministry note' });
   assert.equal(element('give-link-btn').href, '#give-options');
@@ -140,9 +144,68 @@ test('giving actions reflect configured payment options and never fabricate chec
   assert.equal(element('give-link-btn').target, '_blank');
   assert.equal(element('give-methods-link').hidden, false);
   assert.equal(element('give-link-label').textContent, 'Give online');
+  assert.equal(element('give-recipient-reminder').hidden, false);
+  apply({ link: 'https://payments.example.test/church' });
+  assert.equal(element('give-options').hidden, false);
+  assert.equal(element('give-methods-link').hidden, true);
+  assert.equal(element('give-status').hidden, true);
+  apply({ note: 'Please contact the office.' });
+  assert.equal(element('pay-note').hidden, false);
+  assert.equal(element('give-link-btn').href, '#connect');
   apply({ link: 'javascript:alert(1)' });
   assert.equal(element('give-link-btn').href, '#connect');
   assert.equal(element('give-link-btn').target, undefined);
   assert.equal(element('give-methods-link').hidden, true);
   assert.equal(element('give-momo-box').hidden, true);
+});
+
+test('giving cards preserve exact values, show actual destinations, and avoid duplicate or unsafe checkout links', () => {
+  const start = script.indexOf('const givingWebUrl =');
+  const end = script.indexOf('// CTA behaviour', start);
+  assert.ok(start >= 0 && end > start);
+  const makeElement = tag => ({
+    tag, children: [], dataset: {}, attributes: {}, hidden: false,
+    classList: { add() {}, toggle() {} },
+    appendChild(child) { this.children.push(child); return child; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren() { this.children = []; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    querySelector(tag) {
+      return this.children.find(child => child.tag === tag) || this.appendChild(makeElement(tag));
+    },
+  });
+  const grid = makeElement('div');
+  const elements = root => [root, ...root.children.flatMap(elements)];
+  const context = {
+    $: () => grid, document: { createElement: makeElement },
+    safeHref: value => /^(?:javascript:|data:|\/\/)/i.test(String(value ?? '')) ? '' : String(value ?? ''),
+    URL, PAY_ICONS: { momo: '', bank: '', online: '', other: '' },
+    PAY_TYPE_LABEL: { momo: 'Mobile Money', bank: 'Bank Transfer', online: 'Online', other: 'Other' },
+    COPY_SVG: '', CHECK_SVG: '', showToast() {},
+    copyText: async () => true, setTimeout, clearTimeout,
+    methods: [], link: '',
+  };
+  const render = (methods, link) => {
+    Object.assign(context, { methods, link });
+    return runInNewContext('(() => {' + script.slice(start,end) + '\nreturn renderPayMethods(methods, link); })();', context);
+  };
+  assert.equal(render([], ''), 0);
+  assert.equal(grid.hidden, true);
+  assert.equal(render([], 'https://payments.example.test/church'), 0);
+  assert.equal(grid.hidden, false);
+  assert.equal(grid.children.length, 1);
+  assert.ok(elements(grid).some(el => el.className === 'pay-host' && el.textContent === 'payments.example.test'));
+  assert.ok(elements(grid).some(el => el.tag === 'a' && el.href === 'https://payments.example.test/church' && el.rel === 'noopener noreferrer'));
+  const channels = [
+    { type: 'bank', title: 'Published bank', rows: [{ label: 'Account number', value: '00000123' }] },
+    { type: 'online', rows: [{ label: 'Payment page', value: 'https://payments.example.test/church' }] },
+    { type: 'other', directLink: 'javascript:alert(1)', rows: [{ label: 'Details', value: 'javascript:alert(1)' }] },
+  ];
+  assert.equal(render(channels, 'https://payments.example.test/church'), 3);
+  assert.equal(grid.children.length, 3, 'Do not duplicate the same configured checkout URL');
+  assert.ok(elements(grid).some(el => el.className === 'pay-value' && el.textContent === '00000123'));
+  assert.equal(elements(grid).filter(el => el.tag === 'a').length, 1, 'Untrusted row text or method properties must not become links');
+  assert.ok(elements(grid).some(el => el.className === 'pay-value' && el.textContent === 'javascript:alert(1)'));
+  assert.equal(render([{ type: 'bank', rows: [{ value: '  ' }] }], ''), 0);
+  assert.equal(grid.hidden, true);
 });

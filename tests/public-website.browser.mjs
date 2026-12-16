@@ -169,7 +169,9 @@ try {
   }
   const noGiving = await pageWith(320, { ...base, giving: { ...base.giving, methods: [], momo: '', link: '', note: '' } });
   assert.equal(await noGiving.page.locator('#give-link-btn').getAttribute('href'), '#connect');
-  assert.equal(await noGiving.page.locator('#give-options').isVisible(), false);
+  assert.equal(await noGiving.page.locator('#give-options').isVisible(), true);
+  assert.equal(await noGiving.page.locator('#pay-grid').isVisible(), false);
+  assert.equal(await noGiving.page.locator('#give-help-link').getAttribute('href'), '#connect');
   assert.equal(await noGiving.page.locator('#give-status').isVisible(), true);
   await noGiving.page.locator('[data-support-inquiry="partnership"]').click();
   assert.equal(await noGiving.page.locator('#connect-form select[name="kind"]').inputValue(), 'question');
@@ -195,6 +197,13 @@ try {
   assert.equal(await manual.page.locator('#give .pay-copy').first().getAttribute('aria-label'), 'Copy Account number');
   assert.equal(await manual.page.locator('#give-momo-text').textContent(), 'Test legacy instructions');
   assert.equal(await manual.page.locator('#pay-note').textContent(), 'Test payment note');
+  assert.equal(await manual.page.locator('#give-momo-copy').isVisible(), true);
+  assert.equal(await manual.page.locator('#give .pay-host').first().textContent(), 'payment.example.test');
+  await manual.page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.testGivingCopy = text; } } }); });
+  await manual.page.locator('#give .pay-copy').first().click();
+  assert.equal(await manual.page.evaluate(() => window.testGivingCopy), '0000000000');
+  await manual.page.locator('#give-momo-copy').click();
+  assert.equal(await manual.page.evaluate(() => window.testGivingCopy), 'Test legacy instructions');
   assert.ok(await manual.page.locator('#give').evaluate(el => [...el.querySelectorAll('.pay-card,.support-pathway,.give-options')].every(card => card.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)));
   assert.equal(await manual.page.locator('#give .pay-link').first().getAttribute('href'), 'https://payment.example.test/checkout');
   assert.deepEqual(manual.errors, []);
@@ -206,11 +215,28 @@ try {
   assert.equal(await online.page.locator('#give-link-btn').getAttribute('rel'), 'noopener noreferrer');
   assert.equal(await online.page.locator('#give-methods-link').isVisible(), true);
   assert.equal(await online.page.locator('#give-status').isVisible(), false);
+  assert.equal(await online.page.locator('.pay-direct .pay-link').getAttribute('href'), 'https://payment.example.test/give');
+  assert.equal(await online.page.locator('#give .pay-card').count(), 3);
   assert.deepEqual(online.errors, []);
   await online.page.close();
 
+  const directOnly = await pageWith(320, { ...base, giving: { ...base.giving, methods: [], momo: '', note: '', link: 'https://payment.example.test/give' } });
+  assert.equal(await directOnly.page.locator('#give-options').isVisible(), true);
+  assert.equal(await directOnly.page.locator('#give .pay-card').count(), 1);
+  assert.equal(await directOnly.page.locator('#give .pay-host').textContent(), 'payment.example.test');
+  assert.equal(await directOnly.page.locator('#give-recipient-reminder').isVisible(), true);
+  assert.deepEqual(directOnly.errors, []);
+  await directOnly.page.close();
+
+  const duplicate = await pageWith(1024, { ...base, giving: { ...base.giving, methods, momo: '', link: 'https://payment.example.test/checkout' } });
+  assert.equal(await duplicate.page.locator('#give .pay-card').count(), 2);
+  assert.equal(await duplicate.page.locator('#give .pay-direct').count(), 0);
+  assert.deepEqual(duplicate.errors, []);
+  await duplicate.page.close();
+
   const hiddenConnect = await pageWith(390, { ...base, layout: { items: [{ id: 'connect', visible: false, published: false }], custom: [] } });
   assert.equal(await hiddenConnect.page.locator('#give-link-btn').getAttribute('href'), '#contact');
+  assert.equal(await hiddenConnect.page.locator('#give-help-link').getAttribute('href'), '#contact');
   assert.equal(await hiddenConnect.page.locator('[data-support-inquiry="partnership"]').getAttribute('href'), '#contact');
   assert.deepEqual(hiddenConnect.errors, []);
   await hiddenConnect.page.close();
