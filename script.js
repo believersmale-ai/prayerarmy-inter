@@ -36,11 +36,11 @@ const DEFAULT_SETTINGS = {
     btnPrimaryLink: "#sermons",
     btnSecondaryText: "Watch Live",
     btnSecondaryLink: "#live",
-    bgImage: "assets/images/FB_IMG_1790281482379.jpg"
+    bgImage: "assets/images/FB_IMG_1790281547438.jpg"
   },
   about: {
     eyebrow: "WELCOME TO PAI",
-    heading: "A people of **prayer, faith and purpose.**",
+    heading: "A people of prayer, **faith and purpose.**",
     p1: "Prayer Army International is a prophetic church headquartered in the Upper West Region of Ghana and founded by Prophet Suglo Prosper.",
     p2: "The ministry's public identity is centered on prayer, prophetic ministry, worship, teaching and the transformation of lives through the message of Jesus Christ.",
     founderName: "PROPHET SUGLO PROSPER",
@@ -188,8 +188,8 @@ const DEFAULT_SETTINGS = {
     "footerCredit": "Built for ministry, media & mission.",
     "quick1Title": "Latest Sermons",
     "quick1Copy": "Watch and listen to messages",
-    "quick2Title": "Live Services",
-    "quick2Copy": "Join services online",
+    "quick2Title": "Watch live",
+    "quick2Copy": "Worship with us online",
     "quick3Title": "Upcoming Events",
     "quick3Copy": "Discover ministry programs",
     "quick4Title": "Prayer Request",
@@ -282,7 +282,7 @@ const showToast = (msg, isSuccess = true) => {
 
 // Header & mobile nav
 const header = $('.site-header'), nav = $('.nav'), toggle = $('.menu-toggle'), navBackdrop = $('#nav-backdrop');
-const compactNav = matchMedia('(max-width: 1120px)');
+const compactNav = matchMedia('(max-width: 1279px)');
 const setMenu = (open, { restoreFocus = false } = {}) => {
   const o = Boolean(open && compactNav.matches);
   nav?.classList.toggle('open', o);
@@ -788,7 +788,7 @@ const renderWeekly = (s) => {
                       button2Label, button2Url, style, navLabel, showInMenu }]
    Everything below is written with textContent / validated URLs, so editors can never inject HTML or scripts.
    ========================================================================= */
-const BUILTIN_SECTIONS = ['hero-section', 'quick-links', 'announcements', 'verse', 'about', 'foundation', 'sermons', 'live', 'events',
+const BUILTIN_SECTIONS = ['hero-section', 'quick-links', 'announcements', 'verse', 'about', 'sermons', 'foundation', 'live', 'events',
   'gallery', 'prayer', 'prayer-wall', 'testimonies', 'connect', 'give', 'locations', 'contact'];
 
 const cleanSectionId = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
@@ -889,7 +889,7 @@ const applyLayout = (s) => {
   });
 
   // Menu links follow their section: hidden/unpublished sections disappear from menus and quick links.
-  $$('#primary-nav a[href^="#"], #footer a[href^="#"], .quick-grid a[href^="#"]').forEach((a) => {
+  $$('#primary-nav a[href^="#"], #footer a[href^="#"], .quick-grid a[href^="#"], .ministry-pathways a[href^="#"]').forEach((a) => {
     const target = document.getElementById(a.getAttribute('href').slice(1));
     const off = !!target && target.classList.contains('pai-off');
     a.classList.toggle('pai-off', off);
@@ -995,25 +995,20 @@ const applySettings = (s) => {
 
   // Church logo: show the original bundled crest with a readable wordmark.
   // Custom uploads retain their complete aspect ratio and are never cropped.
-  const logoHeader = $('#site-logo-header');
-  if (logoHeader) {
-    const logoSource = s.general?.logoUrl || 'assets/images/prayer-army-logo.png';
-    logoHeader.src = logoSource;
-    const brand = logoHeader.closest('.brand');
-    if (brand) {
-      let bundled = false;
-      try {
-        const url = new URL(logoSource, location.href);
-        bundled = url.origin === location.origin && /^\/assets\/images\/prayer-army-logo(?:\.original)?\.png$/i.test(url.pathname);
-      } catch { /* Custom or invalid URL: do not crop it. */ }
-      brand.dataset.logoKind = bundled ? 'crest' : 'custom';
-    }
-  }
-  if (s.general?.logoUrl) {
-    const logoFooter = $('#site-logo-footer'), favicon = $('#site-favicon');
-    if (logoFooter) logoFooter.src = s.general.logoUrl;
-    if (favicon) favicon.href = s.general.logoUrl;
-  }
+  const logoSource = s.general?.logoUrl || 'assets/images/prayer-army-logo.png';
+  let bundled = false;
+  try {
+    const url = new URL(logoSource, location.href);
+    bundled = url.origin === location.origin && /^\/assets\/images\/prayer-army-logo(?:\.original)?\.png$/i.test(url.pathname);
+  } catch { /* Custom or invalid URL: do not crop it. */ }
+  [$('#site-logo-header'), $('#site-logo-footer')].forEach(logo => {
+    if (!logo) return;
+    logo.src = logoSource;
+    const brand = logo.closest('.brand');
+    if (brand) brand.dataset.logoKind = bundled ? 'crest' : 'custom';
+  });
+  const favicon = $('#site-favicon');
+  if (favicon) favicon.href = logoSource;
 
   // Announcement Popup (shows once per session per message, not a persistent bar)
   const announceModalEl = $('#announce-modal'), announceMsgEl = $('#announce-modal-msg');
@@ -1040,7 +1035,8 @@ const applySettings = (s) => {
   const hBtnSecondary = $('#hero-btn-secondary');
   const hBtnVisit = $('#hero-btn-visit');
   if (hBtnVisit) {
-    hBtnVisit.textContent = s.hero?.btnVisitText || 'Plan a Visit';
+    const visitLabel = $('#hero-visit-label');
+    if (visitLabel) visitLabel.textContent = s.hero?.btnVisitText || 'Plan a Visit';
     hBtnVisit.href = safeHref(s.hero?.btnVisitLink) || '#connect';
   }
 
@@ -1277,6 +1273,8 @@ const applySettings = (s) => {
   if (s.about?.stat3Desc && $('#about-stat3-desc')) $('#about-stat3-desc').textContent = s.about.stat3Desc;
 
   // Foundation Section
+  const missionSummary = $('#about-mission-summary');
+  if (missionSummary && s.foundation?.missionText) missionSummary.textContent = s.foundation.missionText;
   if (s.foundation?.missionTitle && $('#foundation-mission-title')) $('#foundation-mission-title').textContent = s.foundation.missionTitle;
   if (s.foundation?.missionText && $('#foundation-mission-text')) $('#foundation-mission-text').textContent = s.foundation.missionText;
   if (s.foundation?.visionTitle && $('#foundation-vision-title')) $('#foundation-vision-title').textContent = s.foundation.visionTitle;
