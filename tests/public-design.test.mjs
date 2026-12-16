@@ -44,3 +44,17 @@ test('custom branding, visit CTA and mission remain settings-driven', () => {
   assert.match(script, /missionSummary\.textContent = s\.foundation\.missionText/);
   assert.match(script, /matchMedia\('\(max-width: 1279px\)'\)/);
 });
+
+test('public information and policy pages use the branded document shell', async () => {
+  for (const file of ['privacy.html', 'terms.html']) {
+    const html = await source(file);
+    assert.match(html, /<body class="public-document">/);
+    assert.match(html, /data-public-document-header/);
+    assert.match(html, /public-polish\.css\?v=20261216-prophetic/);
+    assert.match(html, /assets\/images\/prayer-army-logo\.png/);
+  }
+  const pages = await source('node-pages.js');
+  assert.match(pages, /documentHeader\(f\)/);
+  assert.match(pages, /data-logo-kind="\$\{bundled \? "crest" : "custom"\}"/);
+  assert.doesNotMatch(pages, /href="\/#prayer"/);
+});
