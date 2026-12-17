@@ -11,7 +11,7 @@ let pool,created=false;
 try{
  await admin.query('CREATE DATABASE `'+database+'`');created=true;
  pool=mysql.createPool({...config,database,connectionLimit:5,multipleStatements:true});
- for(let pass=0;pass<2;pass++)for(const file of ['006_church_management.sql','012_church_finance.sql','013_church_finance_pledges.sql'])await pool.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ for(let pass=0;pass<2;pass++)for(const file of ['006_church_management.sql','012_church_finance.sql','013_church_finance_pledges.sql','014_church_finance_budgets.sql','015_church_finance_funds.sql'])await pool.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
  const member=randomUUID();
  await pool.execute("INSERT INTO church_members(id,first_name,joined_date,created_at,updated_at) VALUES (?,'Finance fixture','2026-01-01',UTC_TIMESTAMP(),UTC_TIMESTAMP())",[member]);
  const officer={id:'officer',permissions:['finance_record']},reviewer={id:'reviewer',permissions:['finance_review']};
@@ -30,5 +30,13 @@ try{
  assert.equal(rows[0].total,'7500');
  const [audit]=await pool.execute('SELECT action FROM church_finance_activity WHERE transaction_id=? ORDER BY id',[receipt.id]);
  assert.deepEqual(audit.map(r=>r.action),['created','approved']);
+ const fund=randomUUID();
+ await pool.execute("INSERT INTO church_finance_funds(id,name,purpose,restricted,created_by) VALUES (?,'Restricted fixture','Test',1,'officer')",[fund]);
+ const contribution=await finance.record(officer,{...input,fund_id:fund,idempotency_key:randomUUID()});
+ await finance.review(reviewer,contribution.id,'approved');
+ const expenses=await Promise.all([1,2].map(()=>finance.record(officer,{...input,direction:'expense',amount:'75.00',fund_id:fund,idempotency_key:randomUUID()})));
+ const approvals=await Promise.allSettled(expenses.map(e=>finance.review(reviewer,e.id,'approved')));
+ assert.equal(approvals.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(approvals.filter(r=>r.status==='rejected'&&r.reason.status===409).length,1);
  console.log('Finance database integration passed');
 }finally{try{if(pool)await pool.end();if(created)await admin.query('DROP DATABASE `'+database+'`')}finally{await admin.end()}}
