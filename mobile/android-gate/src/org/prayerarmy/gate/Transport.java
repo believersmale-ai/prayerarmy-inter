@@ -14,9 +14,11 @@ final class Transport {
         Rejected(int status) { this.status = status; }
     }
 
-    static JSONObject request(String method, String path, String token, JSONObject body) throws Exception {
+    static JSONObject request(String method, String path, String credential, JSONObject body) throws Exception {
+        if (credential==null || !credential.matches("[A-Za-z0-9_-]{43}"))
+            throw new IllegalStateException("Managed authorization required");
         String origin=BuildConfig.ORIGIN;
-        boolean valid=BuildConfig.LOCAL_FIXTURE ? "http://10.0.2.2:38745".equals(origin)
+        boolean valid=BuildConfig.LOCAL_FIXTURE ? ("http://10.0.2.2:38745".equals(origin)||"http://127.0.0.1:38745".equals(origin))
             : BuildConfig.INTERNAL ? origin.startsWith("https://")
             : "https://prayerarmyinternational.com".equals(origin);
         if (!valid) throw new IllegalStateException("Unexpected attendance server");
@@ -24,12 +26,12 @@ final class Transport {
         try {
             c.setInstanceFollowRedirects(false);
             c.setRequestMethod(method);
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(8000);
+            c.setConnectTimeout("GET".equals(method)?3000:6000);
+            c.setReadTimeout("GET".equals(method)?4000:8000);
             c.setUseCaches(false);
             c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Authorization", "Bearer "+credential);
             c.setRequestProperty("Cache-Control", "no-store");
-            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             if (body != null) {
                 byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
                 c.setDoOutput(true);

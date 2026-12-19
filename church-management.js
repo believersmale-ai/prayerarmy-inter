@@ -14,6 +14,7 @@ import {
 } from "./node-common.js";
 import { sameOrigin } from "./node-auth.js";
 import { createChurchGate, gateEnabled } from "./church-gate.js";
+import { registerManagedGate } from "./church-gate-managed.js";
 const MEMBER_STATES = ["visitor", "member", "inactive"];
 const SESSION_STATES = ["scheduled", "open", "closed", "cancelled"];
 const ATTENDANCE = ["present", "late", "excused", "absent", "unmarked"];
@@ -954,7 +955,11 @@ export function createChurchManagement(store, staff) {
     route(async (req, res) => {
       const id = idOf(req.params.id);
       res.json({
-        session: { ...(await sessionView(id)), gate_review_enabled: gateEnabled() && req.staff.via === "account" && req.staff.permissions.includes("attendance_manage") },
+        session: {
+          ...(await sessionView(id)),
+          gate_managed_manage: req.staff.via === "account" && req.staff.permissions.includes("attendance_manage"),
+          gate_review_enabled: gateEnabled() && req.staff.via === "account" && req.staff.permissions.includes("attendance_manage"),
+        },
         stats: await sessionStats(id),
       });
     }),
@@ -1051,6 +1056,8 @@ export function createChurchManagement(store, staff) {
           [state, state, id],
           c,
         );
+        if (state !== "open")
+          await query("UPDATE church_gate_managed_window SET session_id=NULL,window_id=NULL,ends_at=NULL WHERE singleton=1 AND session_id=?", [id], c);
         if (state !== "open" && gateEnabled())
           await query("UPDATE church_gate_devices SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP()),setup_digest=NULL,token_digest=NULL WHERE session_id=? AND revoked_at IS NULL", [id], c);
         await audit(req, "session", id, "session." + state, ["state"], c);
@@ -2411,6 +2418,7 @@ export function createChurchManagement(store, staff) {
     }),
   );
   const gateRouter = createChurchGate(store, { admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
+  registerManagedGate(store, { gate: gateRouter, admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
   const initialize = async () => {
     for (const migration of [
       "006_church_management.sql",
@@ -2418,6 +2426,8 @@ export function createChurchManagement(store, staff) {
       "008_church_volunteers.sql",
       "009_church_member_checkin.sql",
       ...(gateEnabled() ? ["016_church_gate.sql"] : []),
+      "017_church_gate_managed.sql",
+      "018_church_gate_enrollment.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),

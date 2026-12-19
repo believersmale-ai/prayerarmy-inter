@@ -1,0 +1,159 @@
+import { registerGateEnrollment } from "./church-gate-enrollment.js";
+import { randomUUID, randomBytes } from "node:crypto";
+import { check, clean, hash, hmac, object, route } from "./node-common.js";
+import { parseGateArrival, normalizedName } from "./church-gate.js";
+
+export const managedGateEnabled = () => process.env.PAI_CHURCH_GATE_MANAGED_ENABLED !== "false";
+const stale = "This entrance check-in window has changed or closed. Start again only when a new check-in opens.";
+const authMessage = "This device is not authorized. Contact your church administrator.";
+const tokenPattern = /^Bearer ([A-Za-z0-9_-]{43})$/i;
+const queryLive = `SELECT w.session_id,w.window_id,w.ends_at
+  FROM church_gate_managed_window w JOIN church_sessions s ON s.id=w.session_id
+  WHERE w.singleton=1 AND w.window_id IS NOT NULL AND s.state='open'
+    AND w.ends_at>UTC_TIMESTAMP() AND s.ends_at>UTC_TIMESTAMP()`;
+const noCache = (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+};
+const tls = (req) => check(process.env.NODE_ENV !== "production" || req.secure, 403, "HTTPS is required");
+const named = route(async (req, _res, next) => {
+  tls(req);
+  check(req.staff?.via === "account", 403, "Sign in with a named staff account to manage gate attendance");
+  next();
+});
+
+export function registerManagedGate(store, { gate, admin, permit, idOf, audit, transaction, pageOf, view }) {
+  const { one, query, config, rate } = store;
+  const gateStaff = [noCache, permit("attendance_manage"), named];
+  const provisioning = [noCache, permit("security"), named];
+  registerGateEnrollment(store, { gate, admin, provisioning, idOf, audit, transaction, view, noCache, tls, managedGateEnabled });
+  const getDevice = (digest, connection, lock = false) => one(
+    "SELECT id FROM church_gate_managed_devices WHERE token_digest=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()" + (lock ? " FOR UPDATE" : ""),
+    [digest], connection,
+  );
+  admin.get("/gate-managed-devices", ...provisioning, route(async (_req, res) => {
+    const rows = await query("SELECT id,label,added_at,expires_at,revoked_at FROM church_gate_managed_devices ORDER BY added_at DESC,id LIMIT 100");
+    res.json({ devices: rows.map(view) });
+  }));
+  admin.post("/gate-managed-devices", ...provisioning, route(async (req, res) => {
+    check(managedGateEnabled(), 409, "Managed entrance check-in is disabled by the hosting configuration");
+    const label = clean(object(req.body).label, 80);
+    check(label.length >= 2, 400, "Enter a device name for the managed tablet");
+    const id = randomUUID(), token = randomBytes(32).toString("base64url");
+    await transaction(async (c) => {
+      // Serialize this small, privileged inventory. Never expose device keys to the gate UI.
+      await one("SELECT singleton FROM church_gate_managed_window WHERE singleton=1 FOR UPDATE", [], c);
+      const devices = await one("SELECT COUNT(*) n FROM church_gate_managed_devices WHERE revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()", [], c);
+      check(Number(devices.n) < 20, 409, "Revoke an existing authorization before adding another device");
+      await query("INSERT INTO church_gate_managed_devices(id,label,token_digest,added_at,expires_at) VALUES (?,?,?,UTC_TIMESTAMP(),DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY))", [id, label, hash(token)], c);
+      await audit(req, "gate_device", id, "gate.managed_device_authorized", [], c);
+    });
+    res.status(201).json({ device_id: id, device_token: token, expires_in_days: 90 });
+  }));
+  admin.delete("/gate-managed-devices/:device", ...provisioning, route(async (req, res) => {
+    const id = idOf(req.params.device);
+    await transaction(async (c) => {
+      await query("UPDATE church_gate_managed_devices SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP()) WHERE id=?", [id], c);
+      await audit(req, "gate_device", id, "gate.managed_device_revoked", [], c);
+    });
+    res.json({ revoked: true });
+  }));
+  const windowRoute = "/sessions/:id/gate-managed-window";
+  const lockSession = (id, c) => one(
+    "SELECT id,state,ends_at>UTC_TIMESTAMP() AS ongoing FROM church_sessions WHERE id=? FOR UPDATE",
+    [id], c,
+  );
+  const lockWindow = (c) => one(
+    "SELECT session_id,window_id,ends_at>UTC_TIMESTAMP() AS ongoing FROM church_gate_managed_window WHERE singleton=1 FOR UPDATE",
+    [], c,
+  );
+  const status = (id, live) => ({
+    active: live?.session_id === id,
+    occupied: Boolean(live && live.session_id !== id),
+    available: managedGateEnabled(),
+    ends_at: live?.session_id === id ? view(live).ends_at : null,
+  });
+  admin.get(windowRoute, ...gateStaff, route(async (req, res) => {
+    res.json(status(idOf(req.params.id), await one(queryLive)));
+  }));
+  admin.put(windowRoute, ...gateStaff, route(async (req, res) => {
+    const id = idOf(req.params.id), open = object(req.body).open;
+    check(typeof open === "boolean", 400, "Choose whether to open or stop entrance check-in");
+    await transaction(async (c) => {
+      const s = await lockSession(id, c);
+      check(s, 404, "Service session not found");
+      const window = await lockWindow(c);
+      check(window, 503, "Entrance check-in is temporarily unavailable");
+      if (open) {
+        check(managedGateEnabled(), 409, "Code-free check-in is disabled by the hosting configuration");
+        check(s.state === "open" && Number(s.ongoing), 409, "Open an ongoing service register first");
+        const active = await one(queryLive, [], c);
+        check(!active || active.session_id === id, 409, "Another service already has entrance check-in open");
+        if (active?.session_id === id) return;
+        await query(
+          "UPDATE church_gate_managed_window w JOIN church_sessions s ON s.id=? SET w.session_id=s.id,w.window_id=?,w.ends_at=LEAST(s.ends_at,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 HOUR)) WHERE w.singleton=1",
+          [id, randomUUID()], c,
+        );
+      } else {
+        if (window.session_id !== id) return;
+        await query("UPDATE church_gate_managed_window SET session_id=NULL,window_id=NULL,ends_at=NULL WHERE singleton=1 AND session_id=?", [id], c);
+      }
+      await audit(req, "session", id, open ? "gate.managed_open" : "gate.managed_close", [], c);
+    });
+    res.json(status(id, await one(queryLive)));
+  }));
+  admin.get("/sessions/:id/gate-managed-arrivals", ...gateStaff, route(async (req, res) => {
+    const id = idOf(req.params.id), { page, limit } = pageOf(req.query);
+    check(await one("SELECT id FROM church_sessions WHERE id=?", [id]), 404, "Service session not found");
+    const rows = await query(
+      `SELECT id,display_name,phone_last4,declared_kind,headcount,arrived_at FROM church_gate_managed_arrivals
+        WHERE session_id=? ORDER BY arrived_at DESC,id LIMIT ${limit} OFFSET ${(page - 1) * limit}`, [id],
+    );
+    const total = Number((await one("SELECT COUNT(*) AS n FROM church_gate_managed_arrivals WHERE session_id=?", [id])).n);
+    res.json({
+      arrivals: rows.map((row) => ({ ...view(row), headcount: Number(row.headcount), source: "managed_device_self_reported", status: "unverified" })),
+      total, page, limit,
+    });
+  }));
+
+  const deviceEntry = (bucket, limit) => route(async (req, _res, next) => {
+    tls(req);
+    check(managedGateEnabled(), 404, "Not found");
+    await rate(req, bucket, limit, 60);
+    const match = req.get("Authorization")?.match(tokenPattern);
+    check(match, 401, authMessage);
+    req.gateDeviceDigest = hash(match[1]);
+    check(await getDevice(req.gateDeviceDigest), 401, authMessage);
+    next();
+  });
+  gate.get("/current", noCache, deviceEntry("church_gate_managed_current", 360), route(async (_req, res) => {
+    const live = await one(queryLive);
+    res.json(live ? { active: true, session_id: live.session_id, window_id: live.window_id } : { active: false });
+  }));
+  gate.post("/managed-arrivals", noCache, deviceEntry("church_gate_managed_arrival", 240), route(async (req, res) => {
+    check(req.is("application/json"), 400, "Send a JSON check-in");
+    const body = object(req.body), id = idOf(body.session_id), windowId = idOf(body.window_id);
+    const arrival = parseGateArrival(body);
+    const key = hmac((await config()).formSecret, JSON.stringify([id, arrival.phone, normalizedName(arrival.name)]));
+    await transaction(async (c) => {
+      const s = await lockSession(id, c), live = await lockWindow(c);
+      const device = await getDevice(req.gateDeviceDigest, c, true);
+      check(device, 401, authMessage);
+      check(s?.state === "open" && Number(s.ongoing) && live?.session_id === id && live?.window_id === windowId && Number(live.ongoing), 409, stale);
+      const duplicate = await one(
+        "SELECT id FROM church_gate_managed_arrivals WHERE session_id=? AND (request_id=? OR identity_digest=?) LIMIT 1",
+        [id, arrival.requestId, key], c,
+      );
+      if (duplicate) return;
+      const recent = await one(
+        "SELECT COUNT(*) n FROM church_gate_managed_arrivals WHERE session_id=? AND arrived_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE)", [id], c,
+      );
+      check(Number(recent.n) < 120, 429, "Check-in is busy. Try again shortly.");
+      await query(
+        "INSERT INTO church_gate_managed_arrivals(id,session_id,window_id,device_id,request_id,identity_digest,display_name,phone_last4,declared_kind,headcount,arrived_at) VALUES (?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())",
+        [randomUUID(), id, windowId, device.id, arrival.requestId, key, arrival.name, arrival.phone.slice(-4), arrival.kind, arrival.size], c,
+      );
+    });
+    res.json({ message: "Check-in received. Welcome!" });
+  }));
+}

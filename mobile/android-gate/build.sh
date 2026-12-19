@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${sdk:?Set ANDROID_HOME for SDK 35.}"
 tools="$sdk/build-tools/35.0.0"; platform="$sdk/platforms/android-35/android.jar"
-version=${GATE_VERSION_CODE:-1}
+version=${GATE_VERSION_CODE:-4}
 [[ "$version" =~ ^[1-9][0-9]{0,9}$ ]] && (( version <= 2100000000 )) || { echo "Invalid version code."; exit 1; }
 mode=${GATE_BUILD:-internal}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/prayer-army-gate.XXXXXX")
@@ -13,8 +13,9 @@ mkdir -p "$tmp/classes" "$tmp/dex"
 verify_only=false
 local_fixture=false
 case "$mode" in
-  internal)
+  internal|internal-usb)
     package=org.prayerarmy.gate.internal; origin=http://10.0.2.2:38745; internal=true; local_fixture=true
+    if [ "$mode" = internal-usb ]; then package=org.prayerarmy.gate.internal.usb; origin=http://127.0.0.1:38745; fi
     sed 's/android:usesCleartextTraffic="false"/android:usesCleartextTraffic="true"/;s/@string\/app_name/Prayer Army Check-in (Test)/' AndroidManifest.xml > "$tmp/AndroidManifest.xml"
     keytool -genkeypair -noprompt -keystore "$tmp/test.jks" -storepass android -keypass android -alias internal -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Prayer Army Gate Local Test' >/dev/null 2>&1
     signer=( --ks "$tmp/test.jks" --ks-key-alias internal --ks-pass pass:android --key-pass pass:android )
@@ -39,7 +40,7 @@ case "$mode" in
     signer=( --ks "$GATE_KEYSTORE" --ks-key-alias "$GATE_KEY_ALIAS" --ks-pass env:GATE_STORE_PASSWORD --key-pass env:GATE_KEY_PASSWORD )
     fi
     ;;
-  *) echo "Use GATE_BUILD=internal, staging, verify-release, or release."; exit 1;;
+  *) echo "Use GATE_BUILD=internal, internal-usb, staging, verify-release, or release."; exit 1;;
 esac
 cat > "$tmp/BuildConfig.java" <<JAVA
 package org.prayerarmy.gate;

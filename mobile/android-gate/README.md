@@ -1,61 +1,57 @@
-# Prayer Army Check-in (Android)
+# Prayer Army Check-in for Android
 
-Dedicated Android kiosk, not a WebView. Staff create a one-time service setup code in
-Church Management Attendance → Gate devices. The kiosk pairs using that code;
-staff must not sign into the admin console on the gate device. Staff review arrivals
-under Attendance. This app only receives a uniform receipt; it never receives the
-directory, membership classification, admin data, or previously submitted details.
+The app requests access on first launch, shows a non-secret device request
+reference, and waits. A named authorized Site Admin approves or declines that
+exact reference in the administration console. On approval the app activates
+automatically; gate attendants don't use a login, code, scan or managed configuration.
+Approval is per installation and independent of each service. Unrecognized
+or unapproved installs can't read current service state or submit attendance.
+On decline, expiry or revocation the app stops and directs staff to the administrator;
+it doesn't silently create a replacement request. Only approve a reference
+that staff have verified on their own church device.
+
+The app creates an independent random proof on first launch, stores it and the
+approved credential in Android Keystore-backed encrypted storage, and sends
+the relevant value only as Authorization over HTTPS. The approved credential
+can be fetched by the original installation using a separate claim request.
+No credentials are embedded in the APK. The same authorized tablet works over
+either Wi-Fi or mobile data.
+
+The gate follows open/close while foregrounded. Submitted attendance is
+bound to the original session ID, window ID and request UUID. If the response
+is interrupted, the app does not show success; the same request can be
+retried only with the same device and service window. Forms clear after 90
+seconds, submission, activity backgrounding, or window change. Staff review
+stays in the Church Management console; the kiosk never receives the directory.
 
 ## Build and verify
 
-Android SDK Platform 35, SDK Build Tools 35.0.0, and JDK 21 are required. Export
-`ANDROID_HOME` and put the JDK binaries on `PATH`. Run `./build.sh` for the default
-**internal-only** Android APK. It has an independent package, an ephemeral test key,
-and can only contact the localhost emulator fixture at `10.0.2.2:38745`. The internal
-APK cannot pair with the production system and must not be given to a live client.
+Use Android SDK Platform 35, Build Tools 35.0.0 and JDK 21. Set ANDROID_HOME
+and put the JDK on PATH. Run ./build.sh for the signed internal emulator
+package. For a physical Android USB rehearsal use GATE_BUILD=internal-usb and
+map device loopback with adb reverse tcp:38745 tcp:38745. Do that only with the
+owner's trusted test device and consent, then remove mapping/debug authorization.
+The internal packages only connect to a local test fixture, not the live app.
 
-For an Android emulator, start `node test/mock-gate.cjs`, install the internal APK, and
-enter 43 lowercase a characters as the synthetic pairing code. Test member and visitor
-check-ins, group count, one-time pairing, interrupted submission/trustworthy retry,
-an app restart after an unconfirmed request, idle clearance, Android display scaling,
-screen pinning, and whether the backend register shows exactly one entry after retry.
-Never use real names or numbers in any fixture.
+Start node test/mock-gate.cjs. On the host POST to /fixture/approve after
+the app shows a synthetic device request. Also test /fixture/decline,
+/fixture/expire and /fixture/revoke on isolated fresh installs. POST to
+/fixture/open, /fixture/close or /fixture/next to manipulate sample service
+windows. POST to /fixture/drop-next-claim and /fixture/drop-next-ack to
+exercise interrupted approval and check-in responses. GET /fixture/count to
+confirm retry counts once. All fixture controls and entries are synthetic.
 
-For a real tablet rehearsal, build with `GATE_BUILD=staging` and
-`GATE_STAGING_ORIGIN=https://your-approved-staging-origin` after confirming that origin
-has an isolated test database, a real trusted TLS certificate, and the gate migration
-and feature enabled. This package is `org.prayerarmy.gate.staging`; it refuses the
-production domain and has no HTTP allowance. The staging build uses an ephemeral
-test key, so uninstall any prior staging APK before installing a new one.
+For a physical tablet test with an isolated authorized HTTPS backend, choose
+GATE_BUILD=staging, GATE_STAGING_ORIGIN and the separate staging app ID. Confirm
+approval, local restart, two distinct devices, refusal of copied or revoked
+device requests, no login, open and close, service reopening, duplicate retry,
+device privacy and authorized staff review. A qualified real device install is
+not implied by a locally compiled APK.
 
-`GATE_BUILD=verify-release ./build.sh` compiles and checks the exact release app
-ID, launcher, min/target SDK and privacy-related manifest flags, then discards the
-unsigned package. It requires no signing secrets and never contacts the server.
-
-Release builds require `GATE_BUILD=release`, a stable team-owned `GATE_KEYSTORE`,
-`GATE_KEY_ALIAS`, `GATE_STORE_PASSWORD` and `GATE_KEY_PASSWORD`; supply them from a
-protected environment outside the source repository. Increment `GATE_VERSION_CODE`
-for each release. Release uses the pinned production **origin** (normal Android TLS
-trust, no redirects) `https://prayerarmyinternational.com` with no HTTP option.
-
-## Go-live gate
-
-* Deploy the backend and migration, enable the feature after review, and verify staff
-  have revocation, pairing and register tools. Reject any requirement to leave staff
-  credentials or browser sessions on the tablet.
-* Check in synthetic entries on **staging first** (including duplicate/no-network,
-  pairing expiry, device revocation, household, anonymous receipt, and access controls).
-* Install on the intended Android tablet and verify persistent screen pinning. Full
-  kiosk lockdown requires a managed Android device that allowlists the application;
-  on unmanaged devices Android may display a screen-pinning prompt or require settings.
-* Only distribute the signed release after the live pairing and attendance path is
-  confirmed with authorized data and a separate test service where appropriate.
-  The live backend is a dependency; compiling the APK does not prove connectivity.
-* Minimum Android API 23. No iOS/iPad build is provided here.
-
-Pending submissions are kept encrypted with an Android Keystore-backed AES key and
-the same UUID, without displaying any prior personal data. The app accepts only
-the backend's successful uniform receipt. Pending data is cleared on confirmation;
-if still unconfirmed it can be retried within 30 minutes. Past that age the app
-drops local details and asks the usher to check the register. There is no offline
-success state. The screen clears personal data after submission or form inactivity.
+GATE_BUILD=verify-release ./build.sh checks the exact unsigned release
+configuration without retaining a production file. Release requires protected
+team-owned GATE_KEYSTORE, GATE_KEY_ALIAS, GATE_STORE_PASSWORD and GATE_KEY_PASSWORD;
+increment version for each new release. Android 6.0/API 23 minimum. The APK
+targets only https://prayerarmyinternational.com in production, rejects
+redirects, and disables cleartext and backups. Do not distribute before
+server deployment, Android device testing, and stable release signing.
