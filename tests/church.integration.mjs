@@ -1,3 +1,4 @@
+import { runManagedGateIntegration } from "./gate-managed.integration.mjs";
 import { runGateCheckinIntegration } from "./gate-checkin.integration.mjs";
 import { runMemberCheckinIntegration } from "./member-checkin.integration.mjs";
 import { runVolunteerIntegration } from "./volunteers.integration.mjs";
@@ -765,6 +766,7 @@ try {
   );
   assert.equal(ga.record_name, "Welcome team");
   await runGateCheckinIntegration({ church, call, db, roles });
+  await runManagedGateIntegration({ church, call, db, roles });
   const volunteerShiftId = await runVolunteerIntegration({ church, roles, db });
   const memberCheckin = await runMemberCheckinIntegration({
     church,
@@ -810,7 +812,7 @@ try {
   );
   await church("/reports/attendance" + range, { expected: 422 });
   console.log(
-    "PASS church integration: paired gate kiosk/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
+    "PASS church integration: managed and paired gate/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
   );
 } catch (error) {
   console.error(logs.slice(-4000));

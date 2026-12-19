@@ -8,7 +8,7 @@ const unavailable = "This kiosk is not available. Ask an attendant to reconnect 
 const idPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const token = () => randomBytes(32).toString("base64url");
-const normalizedName = (name) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+export const normalizedName = (name) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 export const canonicalGatePhone = (value) => {
   if (typeof value !== "string" || value.length > 40 || !/^\+?[\d(). -]+$/.test(value.trim())) return "";
   const input = value.trim();
@@ -17,7 +17,7 @@ export const canonicalGatePhone = (value) => {
   if (digits.startsWith("233")) return /^233\d{9}$/.test(digits) ? digits : "";
   return input.startsWith("+") && /^[1-9]\d{8,14}$/.test(digits) ? digits : "";
 };
-const parseArrival = (b) => {
+export const parseGateArrival = (b) => {
   const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/gu, " ") : "";
   check(name.length >= 2 && name.length <= 160 && /\p{L}/u.test(name) && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(name), 400, "Enter your name");
   const phone = canonicalGatePhone(b.phone);
@@ -46,7 +46,6 @@ export function createChurchGate(store, { admin, permit, idOf, audit, transactio
     check(process.env.NODE_ENV !== "production" || req.secure, 403, "HTTPS is required");
     next();
   });
-  gate.use(feature);
   const namedStaff = route(async (req, _res, next) => {
     check(req.staff?.via === "account", 403, "Sign in with a named staff account to use gate attendance");
     next();
@@ -92,7 +91,7 @@ export function createChurchGate(store, { admin, permit, idOf, audit, transactio
     const total = Number((await one("SELECT COUNT(*) n FROM church_gate_arrivals WHERE session_id=?", [sid])).n);
     res.json({ arrivals: rows.map((row) => ({ ...view(row), headcount: Number(row.headcount) })), total, page, limit });
   }));
-  gate.post("/pair", route(async (req, res) => {
+  gate.post("/pair", feature, route(async (req, res) => {
     await rate(req, "church_gate_pair", 30, 300);
     const setup = object(req.body).setup_code;
     check(typeof setup === "string" && tokenPattern.test(setup), 401, unavailable);
@@ -108,14 +107,14 @@ export function createChurchGate(store, { admin, permit, idOf, audit, transactio
     });
     res.json({ device_token: credential, service: details });
   }));
-  gate.post("/arrivals", route(async (req, res) => {
+  gate.post("/arrivals", feature, route(async (req, res) => {
     await rate(req, "church_gate_arrivals", 240, 60);
     const auth = req.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];
     check(auth, 401, unavailable);
     const digest = hash(auth);
     const d = await one("SELECT id,session_id FROM church_gate_devices WHERE token_digest=?", [digest]);
     check(d, 401, unavailable);
-    const arrival = parseArrival(object(req.body));
+    const arrival = parseGateArrival(object(req.body));
     await transaction(async (c) => {
       const s = await session(d.session_id, c);
       const locked = await device(d.id, d.session_id, "token_digest", digest, c);

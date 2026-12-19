@@ -899,6 +899,127 @@
       delete panel.dataset.loading;
     }
   }
+  function managedGatePanel(session) {
+    if (!can("attendance_manage") || session.gate_managed_manage !== true) return "";
+    return `<details id="managed-gate-panel" class="gate-arrivals-panel">
+      <summary><strong>Entrance check-in</strong><span>Dedicated tablets and self-reported arrivals</span></summary>
+      <div class="gate-arrivals-body">
+        <p class="muted">Only authorized tablets can check people in. Entries are self-reported and do not change the confirmed attendance register.</p>
+        <p id="managed-window-status" role="status">Open this panel to load check-in status.</p>
+        <div id="managed-window-controls" class="actions"></div>
+        <div id="managed-arrivals" aria-live="polite"></div>
+        ${can("security") ? '<details id="managed-device-panel"><summary>Manage dedicated tablets</summary><p class="muted">Authorize only church-owned devices. Enter the issued secret in your device management console, not on the tablet.</p><form id="managed-device-form" class="actions"><label>Tablet name <input name="label" maxlength="80" minlength="2" required></label><button class="button" type="submit">Authorize tablet</button></form><div id="managed-device-secret" role="status"></div><div id="managed-device-list"></div></details>' : ""}
+      </div></details>`;
+  }
+  function bindManagedGate(session) {
+    const panel = $("#managed-gate-panel");
+    if (!panel) return;
+    const base = "/sessions/" + encodeURIComponent(session.id);
+    const message = $("#managed-window-status", panel);
+    const controls = $("#managed-window-controls", panel);
+    const data = $("#managed-arrivals", panel);
+    const tabletPanel = $("#managed-device-panel", panel);
+    const isCurrent = () => panel.isConnected && panel.open && state.session?.id === session.id;
+    let secretTimer;
+    const clearSecret = () => {
+      clearTimeout(secretTimer);
+      $("#managed-device-secret", panel)?.replaceChildren();
+    };
+    const loadWindow = async () => {
+      const info = await api(base + "/gate-managed-window");
+      if (!isCurrent()) return;
+      message.textContent = !info.available ? "Managed tablet check-in has been turned off. Previously received entries remain below." : info.active ? "Authorized tablets are accepting check-ins until " + dateTime(info.ends_at) + "." : info.occupied ? "Another service is using the entrance tablets." : "Entrance tablets are waiting. Open check-in when you are ready.";
+      controls.replaceChildren();
+      if (!info.active && (!info.available || info.occupied || session.state !== "open")) return;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "button " + (info.active ? "gold" : "primary");
+      toggle.textContent = info.active ? "Stop entrance check-in" : "Open entrance check-in";
+      controls.append(toggle);
+      toggle.onclick = async () => {
+        if (!info.active && !confirm("Start accepting self-reported arrivals on authorized church tablets for this service?")) return;
+        toggle.disabled = true;
+        try {
+          await api(base + "/gate-managed-window", { method: "PUT", body: { open: !info.active } });
+          await loadWindow();
+        } catch (error) {
+          if (isCurrent()) message.textContent = error.message;
+          toggle.disabled = false;
+        }
+      };
+    };
+    const loadRows = async (page = 1) => {
+      data.textContent = "Loading reported arrivals…";
+      try {
+        const result = await api(base + "/gate-managed-arrivals?page=" + page);
+        if (!isCurrent()) return;
+        const rows = result.arrivals;
+        data.innerHTML = `<h3>Self-reported arrivals</h3>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">Reported name</th><th scope="col">Arrived</th><th scope="col">Reported type</th><th scope="col">People</th></tr></thead><tbody>${rows.map(row => `<tr><td data-gate-label="Name">${esc(row.display_name)}<small>Phone ending ${esc(row.phone_last4)}</small></td><td data-gate-label="Arrived">${esc(dateTime(row.arrived_at))}</td><td data-gate-label="Type">${row.declared_kind === "member" ? "Member (unverified)" : "Visitor (unverified)"}</td><td data-gate-label="People">${Number(row.headcount)}</td></tr>`).join("")}</tbody></table></div>` : "<p>No arrivals have been reported by managed tablets.</p>"}<div class="actions"><button type="button" id="managed-prev" ${page <= 1 ? "disabled" : ""}>Previous</button><button type="button" id="managed-next" ${page * result.limit >= result.total ? "disabled" : ""}>Next</button><button type="button" id="managed-refresh">Refresh arrivals</button></div>`;
+        $("#managed-prev", data).onclick = () => loadRows(page - 1);
+        $("#managed-next", data).onclick = () => loadRows(page + 1);
+        $("#managed-refresh", data).onclick = () => loadRows(page);
+      } catch (error) { if (isCurrent()) data.textContent = error.message; }
+    };
+    const loadDevices = async () => {
+      const target = $("#managed-device-list", panel);
+      if (!tabletPanel?.open || !isCurrent()) return;
+      try {
+        const { devices } = await api("/gate-managed-devices");
+        if (!tabletPanel.open || !isCurrent()) return;
+        target.innerHTML = devices.length ? devices.map(d => {
+          const active = !d.revoked_at && Date.parse(d.expires_at) > Date.now();
+          return `<div class="actions"><span>${esc(d.label)} · ${active ? "Authorized until " + esc(dateTime(d.expires_at)) : d.revoked_at ? "Revoked" : "Expired"}</span>${active ? `<button type="button" class="small danger" data-managed-revoke="${esc(d.id)}">Revoke tablet</button>` : ""}</div>`;
+        }).join("") : "<p>No dedicated tablets have been authorized.</p>";
+        for (const button of target.querySelectorAll("[data-managed-revoke]")) button.onclick = async () => {
+          if (!confirm("Revoke this tablet? It will no longer receive service status or accept arrivals.")) return;
+          button.disabled = true;
+          try {
+            await api("/gate-managed-devices/" + encodeURIComponent(button.dataset.managedRevoke), { method: "DELETE" });
+            await loadDevices();
+          } catch (error) { status(error.message); button.disabled = false; }
+        };
+      } catch (error) { if (isCurrent()) target.textContent = error.message; }
+    };
+    if (tabletPanel) {
+      tabletPanel.addEventListener("toggle", () => tabletPanel.open ? loadDevices() : clearSecret());
+      const form = $("#managed-device-form", panel);
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        if (!confirm("Authorize one dedicated tablet? Give its secret only to your device administrator.")) return;
+        const submit = form.querySelector("button");
+        submit.disabled = true;
+        clearSecret();
+        const secret = $("#managed-device-secret", panel);
+        try {
+          const label = new FormData(form).get("label");
+          const result = await api("/gate-managed-devices", { method: "POST", body: { label } });
+          if (!isCurrent() || !tabletPanel.open) return;
+          const note = document.createElement("p");
+          note.textContent = "This secret is shown once. Set managed app property gate_device_token to this value. Do not forward it or type it into the tablet.";
+          const code = document.createElement("code");
+          code.style.overflowWrap = "anywhere";
+          code.textContent = result.device_token;
+          secret.append(note, code);
+          secretTimer = setTimeout(clearSecret, 120000);
+          form.reset();
+          await loadDevices();
+        } catch (error) { if (isCurrent()) secret.textContent = error.message; }
+        finally { submit.disabled = false; }
+      };
+    }
+    panel.addEventListener("toggle", () => {
+      if (panel.open) {
+        loadWindow().catch(error => { if (isCurrent()) message.textContent = error.message; });
+        loadRows();
+        loadDevices();
+      } else {
+        controls.replaceChildren();
+        data.replaceChildren();
+        clearSecret();
+        $("#managed-device-list", panel)?.replaceChildren();
+      }
+    });
+  }
   function renderRegister(stats) {
     const s = state.session;
     $("#page-title").textContent = s.title;
@@ -906,9 +1027,10 @@
       dateTime(s.starts_at) + (s.location ? " · " + s.location : "");
     const manage = can("attendance_manage");
     $("#page-content").innerHTML =
-      `<article class="card"><div class="card-heading"><div>${badge(s.state)}<p class="muted">${Number(s.guest_count)} unnamed guests · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div><div class="actions">${manage ? `${["scheduled", "open"].includes(s.state) ? button("Member check-in", "member-checkin") : ""}${["scheduled", "open"].includes(s.state) ? button("Edit details / guests", "edit-session") : ""}${s.state === "open" ? button("Close register", "set-session-state", 'data-state="closed"', "gold") : button(s.opened_at ? "Reopen register" : "Open register", "set-session-state", 'data-state="open"', "primary")}${s.state !== "cancelled" ? button("Cancel session", "set-session-state", 'data-state="cancelled"', "small danger") : ""}` : ""}</div></div><p class="muted register-context">${manage ? "Manage the service register and review arrivals." : "Record and save marks. A registrar manages service settings and gate arrivals."}</p>${gateReviewAllowed(s) ? gateReviewPanel(s) : ""}<div class="register-stats" id="register-stats">${statsLine(stats)}</div><div class="toolbar"><label class="search"><span hidden>Find people in register</span><input id="roster-search" type="search" placeholder="Search people or households"></label><select id="roster-status" aria-label="Attendance filter"><option value="">All marks</option>${["unmarked", "present", "late", "excused", "absent"].map((v) => `<option value="${v}">${labels[v]}</option>`).join("")}</select>${manage && s.state === "open" ? button("Add new members to roster", "refresh-roster", "", "small") : ""}</div><div id="roster-table"></div></article>${s.state === "open" ? `<div class="register-actions"><span id="pending-note" role="status" aria-live="polite">No unsaved marks</span><div class="actions">${button("Mark this page present", "mark-page", "", "subtle")}${button("Save attendance", "save-attendance", "disabled", "primary")}</div></div>` : '<p class="section-caption">' + (s.state === "scheduled" ? "Open this session to prepare its roster." : "This register is locked. A registrar can reopen it for corrections.") + "</p>"}`;
+      `<article class="card"><div class="card-heading"><div>${badge(s.state)}<p class="muted">${Number(s.guest_count)} unnamed guests · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div><div class="actions">${manage ? `${["scheduled", "open"].includes(s.state) ? button("Member check-in", "member-checkin") : ""}${["scheduled", "open"].includes(s.state) ? button("Edit details / guests", "edit-session") : ""}${s.state === "open" ? button("Close register", "set-session-state", 'data-state="closed"', "gold") : button(s.opened_at ? "Reopen register" : "Open register", "set-session-state", 'data-state="open"', "primary")}${s.state !== "cancelled" ? button("Cancel session", "set-session-state", 'data-state="cancelled"', "small danger") : ""}` : ""}</div></div><p class="muted register-context">${manage ? "Manage the service register and review arrivals." : "Record and save marks. A registrar manages service settings and gate arrivals."}</p>${managedGatePanel(s)}${gateReviewAllowed(s) ? gateReviewPanel(s) : ""}<div class="register-stats" id="register-stats">${statsLine(stats)}</div><div class="toolbar"><label class="search"><span hidden>Find people in register</span><input id="roster-search" type="search" placeholder="Search people or households"></label><select id="roster-status" aria-label="Attendance filter"><option value="">All marks</option>${["unmarked", "present", "late", "excused", "absent"].map((v) => `<option value="${v}">${labels[v]}</option>`).join("")}</select>${manage && s.state === "open" ? button("Add new members to roster", "refresh-roster", "", "small") : ""}</div><div id="roster-table"></div></article>${s.state === "open" ? `<div class="register-actions"><span id="pending-note" role="status" aria-live="polite">No unsaved marks</span><div class="actions">${button("Mark this page present", "mark-page", "", "subtle")}${button("Save attendance", "save-attendance", "disabled", "primary")}</div></div>` : '<p class="section-caption">' + (s.state === "scheduled" ? "Open this session to prepare its roster." : "This register is locked. A registrar can reopen it for corrections.") + "</p>"}`;
     const gatePanel = $("#gate-arrivals-panel");
     bindGatePanel(gatePanel, s);
+    bindManagedGate(s);
     $("#roster-search").addEventListener(
       "input",
       debounce(() => {

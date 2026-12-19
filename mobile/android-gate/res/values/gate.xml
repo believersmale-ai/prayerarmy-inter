@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Prayer Army Check-in</string>
+    <string name="gate_device_token_title">Managed gate device credential</string>
+    <string name="gate_device_token_description">Unique revocable credential supplied privately by the administrator. Do not reuse across devices.</string>
     <style name="GateTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>

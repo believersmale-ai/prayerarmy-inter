@@ -26,12 +26,18 @@ public final class GateRulesTest {
         reject(()->GateRules.name("Ma\u202ewuena"));
         equal(1,GateRules.group("1")); equal(20,GateRules.group("20"));
         reject(()->GateRules.group("21")); reject(()->GateRules.group("0"));
-        String code="a".repeat(43); equal(code,GateRules.code(" "+code+" "));
-        reject(()->GateRules.code(code.substring(1)));
-        reject(()->GateRules.code(code.substring(1)+"+"));
+        String one="e75d2d10-24c8-4cf5-ad60-b2e81fd7b205";
+        String two="e75d2d10-24c8-4cf5-ad60-b2e81fd7b206";
+        String three="e75d2d10-24c8-4cf5-ad60-b2e81fd7b207";
+        GateWindow initial=new GateWindow(one,two);
+        equal(true,initial.equals(new GateWindow(one,two)));
+        equal(false,initial.equals(new GateWindow(one,three)));
+        equal(false,initial.equals(new GateWindow(two,three)));
+        equal(false,initial.equals(null));
+        reject(()->new GateWindow(one,""));
         equal(false,GateRules.stale(1,1000)); equal(true,GateRules.stale(1,1800002));
         equal(true,GateRules.stale(1000,1));
-        equal("edit",GateRules.checkInAction(400)); equal("pair",GateRules.checkInAction(401));
+        equal("edit",GateRules.checkInAction(400)); equal("expired",GateRules.checkInAction(401)); equal("expired",GateRules.checkInAction(409));
         equal("retry",GateRules.checkInAction(429)); equal("retry",GateRules.checkInAction(503));
         System.out.println(checks+" gate validation and retry-policy checks passed");
     }

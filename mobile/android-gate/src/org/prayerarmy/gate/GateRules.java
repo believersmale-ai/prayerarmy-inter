@@ -26,20 +26,13 @@ final class GateRules {
         return n;
     }
 
-    static String code(String raw) {
-        String c = raw.trim();
-        if (!c.matches("[A-Za-z0-9_-]{43}"))
-            throw new IllegalArgumentException("Enter the complete setup code from the attendance console.");
-        return c;
-    }
-
     static boolean stale(long stated, long current) {
         return stated <= 0 || current < stated || current - stated > 30L * 60L * 1000L;
     }
 
     static String checkInAction(int status) {
         if (status == 400 || status == 422) return "edit";
-        if (status == 401 || status == 403 || status == 409) return "pair";
+        if (status == 401 || status == 403 || status == 409) return "expired";
         return "retry";
     }
 }
