@@ -3,8 +3,8 @@ const http = require('node:http');
 const assert = require('node:assert/strict');
 const { randomUUID,randomBytes } = require('node:crypto');
 let sessionId=randomUUID(), opening=randomUUID(), active=false, lose=false, loseClaim=false;
-let lastProof=null;
-const installs=new Map(), records=new Set(), uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/;
+let lastProof=null,display=null;
+const installs=new Map(), records=new Map(), uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/;
 const receipt={message:"Check-in received. Welcome!"};
 function secret() {return randomBytes(32).toString('base64url');}
 function bearer(req) {return req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];}
@@ -39,8 +39,9 @@ http.createServer(async (req,res) => {
       if(!key||![...installs.values()].some(i=>i.status==='approved'&&i.token===key)) return reply(401,{});
     }
     if(req.method==='GET'&&req.url==='/api/church-gate/current')
-      return reply(200,active?{active:true,session_id:sessionId,window_id:opening}:{active:false});
+      return reply(200,{...(active?{active:true,session_id:sessionId,window_id:opening}:{active:false}),...(display?{display}:{})});
     if(req.method==='GET'&&req.url==='/fixture/count') return reply(200,{count:records.size});
+    if(req.method==='GET'&&req.url==='/fixture/headcounts') return reply(200,{headcounts:[...records.values()]});
     if(req.method!=='POST') return reply(405,{});
     if(['/fixture/approve','/fixture/decline','/fixture/revoke','/fixture/expire'].includes(req.url)) {
       const install=installs.get(lastProof);
@@ -48,6 +49,11 @@ http.createServer(async (req,res) => {
       install.status={approve:'approved',decline:'declined',revoke:'revoked',expire:'expired'}[req.url.split('/').pop()];
       return reply(200,publicEnrollment(install));
     }
+    if(req.url==='/fixture/update-display') {
+      display={title:"Welcome to the sample service",message:"We’re glad you’re here.",notice:"Sample notice"};
+      return reply(200,{});
+    }
+    if(req.url==='/fixture/clear-display') { display=null; return reply(200,{}); }
     if(req.url==='/fixture/open') { active=true; opening=randomUUID(); return reply(200,{active}); }
     if(req.url==='/fixture/close') { active=false; return reply(200,{active}); }
     if(req.url==='/fixture/next') { active=true; sessionId=randomUUID(); opening=randomUUID(); return reply(200,{active}); }
@@ -62,7 +68,13 @@ http.createServer(async (req,res) => {
     assert.ok(['member','visitor'].includes(body.kind));
     assert.equal(typeof body.name,'string'); assert.equal(typeof body.phone,'string');
     assert.ok(Number.isInteger(body.group_size)&&body.group_size>=1&&body.group_size<=20);
-    records.add([body.session_id,body.window_id,body.request_id].join('/'));
+    const keys=['adult_men','adult_women','children','unspecified'];
+    const values=body.breakdown ?? {adult_men:0,adult_women:0,children:0,unspecified:body.group_size};
+    assert.deepEqual(Object.keys(values).sort(),keys.slice().sort());
+    for(const k of keys) assert.ok(Number.isInteger(values[k])&&values[k]>=0&&values[k]<=20);
+    assert.equal(keys.reduce((sum,k)=>sum+values[k],0),body.group_size);
+    const record=[body.session_id,body.window_id,body.request_id].join('/');
+    if(!records.has(record)) records.set(record,values);
     if(lose) {lose=false;res.destroy();return;}
     return reply(200,receipt);
   } catch(error) {return reply(400,{});}

@@ -13,6 +13,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputFilter;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -20,6 +22,8 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -43,6 +47,8 @@ public final class GateActivity extends Activity {
     private LocalVault vault;
     private final ExecutorService pollIo = Executors.newSingleThreadExecutor();
     private GateWindow active;
+    private GateDisplay display=GateDisplay.DEFAULT;
+    private boolean checkedDisplay;
     private JSONObject enrollment;
     private String configuredCredential;
     private long enrollmentBackoff=5000;
@@ -82,6 +88,7 @@ public final class GateActivity extends Activity {
         foreground=true;
         foregroundEpoch++;
         active=null;
+        display=GateDisplay.DEFAULT; checkedDisplay=false;
         currentSince=0;
         if (!storageLocked && !busy) idle("Checking whether attendance is open…");
         schedule(0);
@@ -91,6 +98,7 @@ public final class GateActivity extends Activity {
         foreground=false;
         foregroundEpoch++;
         active=null;
+        display=GateDisplay.DEFAULT; checkedDisplay=false;
         currentSince=0;
         ui.removeCallbacks(poll);
         if (!storageLocked && !busy) {
@@ -179,6 +187,7 @@ public final class GateActivity extends Activity {
 
     private void forgetRevokedCredential() {
         active=null;
+        display=GateDisplay.DEFAULT; checkedDisplay=false;
         currentSince=0;
         try {
             JSONObject next=new JSONObject().put("proof",enrollment.getString("proof"))
@@ -292,15 +301,19 @@ public final class GateActivity extends Activity {
         final int epoch=foregroundEpoch;
         pollIo.execute(()-> {
             GateWindow result=null;
+            GateDisplay copy=GateDisplay.DEFAULT;
             boolean failed=false, unauthorized=false;
             try {
                 JSONObject r=Transport.request("GET",BASE+"/current",supplied,null);
                 if (!(r.opt("active") instanceof Boolean)) throw new IllegalStateException("Malformed attendance status");
                 if (r.getBoolean("active")) result=new GateWindow(r.getString("session_id"),r.getString("window_id"));
+                JSONObject d=r.optJSONObject("display");
+                if (d!=null) copy=new GateDisplay(d.opt("title"),d.opt("message"),d.opt("notice"));
             } catch (Transport.Rejected e) {
                 failed=true; unauthorized=e.status==401;
             } catch (Exception e) { failed=true; }
             final GateWindow window=result;
+            final GateDisplay newDisplay=copy;
             final boolean networkFailed=failed;
             final boolean disallowed=unauthorized;
             ui.post(()->{
@@ -308,7 +321,7 @@ public final class GateActivity extends Activity {
                 if (!open || !foreground || storageLocked) return;
                 if (epoch!=foregroundEpoch || !supplied.equals(configuredCredential)) {schedule(0);return;}
                 if (disallowed) {forgetRevokedCredential();return;}
-                applyStatus(window,networkFailed);
+                applyStatus(window,networkFailed,newDisplay);
                 schedule(5000);
             });
         });
@@ -319,9 +332,12 @@ public final class GateActivity extends Activity {
             && !unavailable && SystemClock.elapsedRealtime()-currentSince<=15000;
     }
 
-    private void applyStatus(GateWindow window, boolean failed) {
+    private void applyStatus(GateWindow window, boolean failed, GateDisplay latestDisplay) {
         GateWindow previous=active;
         boolean wasUnavailable=unavailable;
+        boolean displayChanged=!display.equals(latestDisplay)||checkedDisplay==failed;
+        display=failed?GateDisplay.DEFAULT:latestDisplay;
+        checkedDisplay=!failed;
         active=window;
         unavailable=failed;
         currentSince=SystemClock.elapsedRealtime();
@@ -347,8 +363,8 @@ public final class GateActivity extends Activity {
             }
             return;
         }
-        if (fresh() && !"home".equals(screen)) home();
-        else if (!fresh() && (!"waiting".equals(screen) || wasUnavailable!=failed)) idle("");
+        if (fresh() && (!"home".equals(screen)||displayChanged)) home();
+        else if (!fresh() && (!"waiting".equals(screen) || wasUnavailable!=failed || displayChanged)) idle("");
         else if (!fresh() && "Checking whether attendance is open…".equals(idleMessage)) idle("");
     }
 
@@ -448,7 +464,8 @@ public final class GateActivity extends Activity {
         actions.addView(b,p); b.setOnClickListener(v->{if (!busy) click.run();});
         return b;
     }
-    private EditText field(String s,int type,int len) {
+    private EditText field(String s,int type,int len) { return field(actions,s,type,len); }
+    private EditText field(LinearLayout parent,String s,int type,int len) {
         TextView title=new TextView(this); title.setText(s); title.setTextColor(INK); title.setTextSize(17);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD); title.setPadding(0,dp(12),0,dp(5));
         EditText e=new EditText(this); e.setId(View.generateViewId()); title.setLabelFor(e.getId());
@@ -457,8 +474,8 @@ public final class GateActivity extends Activity {
         e.setBackground(tile(WHITE,OUTLINE)); e.setPadding(dp(15),dp(12),dp(15),dp(12));
         e.setMinHeight(dp(56)); e.setSaveEnabled(false);
         if (Build.VERSION.SDK_INT >= 26) e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        actions.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        actions.addView(e,new LinearLayout.LayoutParams(-1,-2));
+        parent.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        parent.addView(e,new LinearLayout.LayoutParams(-1,-2));
         return e;
     }
     private void hideKeyboard() {
@@ -471,21 +488,26 @@ public final class GateActivity extends Activity {
     private void idle(String status) {
         idleMessage=status;
         layout("waiting");
-        heading("Welcome to Prayer Army");
+        boolean custom=status.isEmpty()&&checkedDisplay&&configuredCredential!=null&&!unavailable;
+        GateDisplay copy=custom?display:GateDisplay.DEFAULT;
+        heading(copy.title);
         body(status.isEmpty() ? (unavailable
             ? "Attendance status unavailable. Check the internet connection or ask an usher. Check-in is off until the system responds."
             : "Check-in isn’t open yet. This screen will update when church staff open attendance.") : status);
-        body("We’re glad you’re here.");
+        body(copy.message);
+        churchNotice(copy);
         mount(); message(notice);
     }
 
     private void home() {
         if (!fresh()) {idle("");return;}
         layout("home");
-        heading("Welcome to Prayer Army");
+        GateDisplay copy=checkedDisplay?display:GateDisplay.DEFAULT;
+        heading(copy.title);
         body("Church attendance is open.");
-        TextView welcome=label("We’re glad you’re here.",17,TEXT,true,false);
-        String[] lines={"We’re glad you’re here.","Checking in with family? Use one group check-in.","Need help? Please ask an usher."};
+        TextView welcome=label(copy.message,17,TEXT,true,false);
+        String[] lines={copy.message,"Checking in with family? Use one group check-in.","Need help? Please ask an usher."};
+        churchNotice(copy);
         rotation=new Runnable() {
             int i;
             public void run() { if ("home".equals(screen)) {
@@ -509,6 +531,13 @@ public final class GateActivity extends Activity {
         mount(); message(notice);
     }
 
+    private void churchNotice(GateDisplay copy) {
+        if (!copy.notice.isEmpty()) {
+            label("Church announcement",13,GOLD,true,true);
+            body(copy.notice);
+        }
+    }
+
     private void choose() {
         if (!fresh() || !active.equals(formWindow)) {idle("");schedule(0);return;}
         layout("choose");
@@ -530,9 +559,10 @@ public final class GateActivity extends Activity {
         if (!fresh() || !active.equals(formWindow)) {idle("");schedule(0);return;}
         layout("form");
         heading("member".equals(category)?"Member check-in":"Visitor check-in");
-        body("member".equals(category)?"Use the phone number registered with the church.":"Enter your details so the church can record your visit.");
-        EditText name=field("Full name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,160);
-        EditText phone=field("Phone number",InputType.TYPE_CLASS_PHONE,25);
+        body("member".equals(category)?"Use the adult contact’s registered phone number.":"Enter an adult contact for this check-in.");
+        body("For children, use a parent or guardian’s details.");
+        EditText name=field("Adult contact name",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,160);
+        EditText phone=field("Adult contact phone",InputType.TYPE_CLASS_PHONE,25);
         CheckBox grouped=new CheckBox(this);
         grouped.setText("I’m checking in with family or a group");
         grouped.setTextColor(INK); grouped.setTextSize(17); grouped.setMinHeight(dp(52));
@@ -541,17 +571,81 @@ public final class GateActivity extends Activity {
         View countLabel=actions.getChildAt(actions.getChildCount()-2);
         count.setText("1");
         count.setVisibility(View.GONE); countLabel.setVisibility(View.GONE);
+        CheckBox optional=new CheckBox(this);
+        optional.setText("Add headcounts (optional)");
+        optional.setTextColor(INK); optional.setTextSize(17); optional.setMinHeight(dp(52));
+        actions.addView(optional,new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout single=new LinearLayout(this); single.setOrientation(LinearLayout.VERTICAL);
+        TextView typeLabel=new TextView(this); typeLabel.setText("Attendance category");
+        typeLabel.setTextColor(INK); typeLabel.setTextSize(17);
+        Spinner solo=new Spinner(this,Spinner.MODE_DROPDOWN);
+        solo.setId(View.generateViewId()); solo.setMinimumHeight(dp(52)); solo.setSaveEnabled(false);
+        typeLabel.setLabelFor(solo.getId());
+        ArrayAdapter<String> choices=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,
+            new String[]{"Not specified","Adult man","Adult woman","Child"});
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        solo.setAdapter(choices);
+        single.addView(typeLabel,new LinearLayout.LayoutParams(-1,-2));
+        single.addView(solo,new LinearLayout.LayoutParams(-1,-2));
+        actions.addView(single,new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout groups=new LinearLayout(this); groups.setOrientation(LinearLayout.VERTICAL);
+        TextView guidance=new TextView(this); guidance.setText("Enter counts only. Leave blank if not specified.");
+        guidance.setTextColor(TEXT); guidance.setTextSize(16);
+        groups.addView(guidance,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(getResources().getConfiguration().screenWidthDp>=360?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        groups.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        EditText men=field(counterColumn(row),"Adult men",InputType.TYPE_CLASS_NUMBER,2);
+        EditText women=field(counterColumn(row),"Adult women",InputType.TYPE_CLASS_NUMBER,2);
+        EditText children=field(counterColumn(row),"Children",InputType.TYPE_CLASS_NUMBER,2);
+        men.setHint("0"); women.setHint("0"); children.setHint("0");
+        TextView remainder=new TextView(this); remainder.setTextColor(GOLD); remainder.setTextSize(16);
+        remainder.setPadding(0,dp(10),0,dp(5));
+        groups.addView(remainder,new LinearLayout.LayoutParams(-1,-2));
+        actions.addView(groups,new LinearLayout.LayoutParams(-1,-2));
+
+        Runnable remainderText=()->{
+            try {
+                int total=GateRules.group(count.getText().toString().trim());
+                GateBreakdown breakdown=GateBreakdown.group(total,men.getText().toString(),women.getText().toString(),children.getText().toString());
+                remainder.setText("Not specified: "+breakdown.unspecified);
+            } catch (IllegalArgumentException e){remainder.setText(e.getMessage());}
+        };
+        TextWatcher update=new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {remainderText.run();}
+            @Override public void afterTextChanged(Editable e) {}
+        };
+        for(EditText number:new EditText[]{count,men,women,children})number.addTextChangedListener(update);
+        Runnable show=()->{
+            boolean group=grouped.isChecked(), active=optional.isChecked();
+            single.setVisibility(active&&!group?View.VISIBLE:View.GONE);
+            groups.setVisibility(active&&group?View.VISIBLE:View.GONE);
+        };
+        optional.setOnCheckedChangeListener((button,selected)->show.run());
         grouped.setOnCheckedChangeListener((button, selected)->{
             count.setVisibility(selected?View.VISIBLE:View.GONE);
             countLabel.setVisibility(selected?View.VISIBLE:View.GONE);
-            if (!selected) count.setText("1");
+            if (!selected) {
+                count.setText("1");
+                men.setText(""); women.setText(""); children.setText("");
+            } else solo.setSelection(0);
+            show.run();
         });
+        show.run();
+        remainderText.run();
         button("Submit check-in",true,()->{
             final String n,p; final int size;
+            final GateBreakdown breakdown;
             try {
                 n=GateRules.name(name.getText().toString());
                 p=GateRules.phone(phone.getText().toString());
-                size=GateRules.group(count.getText().toString().trim());
+                size=grouped.isChecked()?GateRules.group(count.getText().toString().trim()):1;
+                breakdown=!optional.isChecked()?null:grouped.isChecked()
+                    ? GateBreakdown.group(size,men.getText().toString(),women.getText().toString(),children.getText().toString())
+                    : GateBreakdown.solo(solo.getSelectedItemPosition());
             } catch(IllegalArgumentException e){message(e.getMessage());return;}
             hideKeyboard();
             if (!fresh() || !active.equals(formWindow)) {
@@ -563,18 +657,31 @@ public final class GateActivity extends Activity {
                 JSONObject payload=new JSONObject().put("request_id",UUID.randomUUID().toString())
                     .put("session_id",formWindow.session).put("window_id",formWindow.opening)
                     .put("kind",category).put("name",n).put("phone",p).put("group_size",size);
+                if (breakdown!=null) payload.put("breakdown",new JSONObject()
+                    .put("adult_men",breakdown.adultMen).put("adult_women",breakdown.adultWomen)
+                    .put("children",breakdown.children).put("unspecified",breakdown.unspecified));
                 next=new JSONObject().put("time",System.currentTimeMillis()).put("payload",payload)
                     .put("device",deviceMark(configuredCredential));
                 vault.write(VAULT_SLOT,next.toString());
             } catch (Exception e) {message("Couldn’t prepare check-in safely. Ask the usher for help.");return;}
             pending=next;
             name.setText(""); phone.setText(""); count.setText("");
+            men.setText(""); women.setText(""); children.setText(""); solo.setSelection(0);
             send();
         });
         button("Cancel",false,()->{hideKeyboard();home();});
         mount();
         if (invalid) message("This check-in was not saved. Please re-enter your details.");
         startFormTimeout();
+    }
+
+    private LinearLayout counterColumn(LinearLayout row) {
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        boolean horizontal=row.getOrientation()==LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams p=horizontal?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2);
+        if (horizontal&&row.getChildCount()>0)p.setMarginStart(dp(8));
+        row.addView(col,p);
+        return col;
     }
 
     private void send() {
