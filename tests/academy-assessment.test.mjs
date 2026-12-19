@@ -1,0 +1,88 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import express from 'express';
+import mysql from 'mysql2/promise';
+import {parseAssessmentCsv} from '../academy-question-csv.js';
+import {createAcademyStaffRouter} from '../academy-staff.js';
+import {createAcademyExamRouter} from '../academy-exams.js';
+
+const header='question_text,question_type,points,option_a,option_b,option_c,correct_options';
+const quiz=header+'\n"Who spoke, then listened?",single_choice,1,Apostle,Disciple,Teacher,A\nChoose both,multiple_choice,2,First,Second,Third,A|C';
+test('CSV returns ordered answer keys and rejects invalid or repeated questions',()=>{
+ const rows=parseAssessmentCsv('\ufeff'+quiz.replaceAll('\n','\r\n'));
+ assert.equal(rows[0].question_text,'Who spoke, then listened?');
+ assert.deepEqual(rows[1].options.map(o=>o.is_correct),[true,false,true]);
+ for(const bad of [header+'\nOnly one,single_choice,1,One,Two,,C',header+'\nNeither,multiple_choice,1,One,Two,,A|A',quiz+'\nchoose both,single_choice,1,One,Two,,A',header+'\n"Malformed,single_choice,1,A,B,,A','x'.repeat(262145)])assert.throws(()=>parseAssessmentCsv(bad));
+});
+
+const useDB=!!process.env.PAI_TEST_DB_PORT;
+test('Academy draft CSV, activation and learner result persist on MariaDB', {skip:!useDB},async t=>{
+ const source={host:process.env.PAI_TEST_DB_HOST||'127.0.0.1',port:Number(process.env.PAI_TEST_DB_PORT),user:process.env.PAI_TEST_DB_USER||'root',password:process.env.PAI_TEST_DB_PASSWORD||'',timezone:'Z'};
+ const name='academy_assessment_'+randomUUID().replaceAll('-','');
+ const init=await mysql.createConnection(source);
+ await init.query('CREATE DATABASE `'+name+'`');
+ t.after(async()=>{await init.query('DROP DATABASE `'+name+'`');await init.end()});
+ const db=mysql.createPool({...source,database:name,multipleStatements:true});
+ t.after(()=>db.end());
+ for(const file of ['001_public_identity.sql','006_academy_foundation.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ const envKeys=['PAI_ACADEMY_STAFF_ENABLED','PAI_ACADEMY_EXAMS_ENABLED','PAI_ACADEMY_PUBLISH_ENABLED'];
+ const initial=Object.fromEntries(envKeys.map(k=>[k,process.env[k]]));
+ for(const k of envKeys)process.env[k]='true';
+ t.after(()=>{for(const k of envKeys)if(initial[k]===undefined)delete process.env[k];else process.env[k]=initial[k]});
+ const app=express();app.use(express.json());
+ app.use('/staff',createAcademyStaffRouter({db,staff:{authorize(req,res,next){
+  const role=req.get('x-test-staff');if(!role)return res.sendStatus(401);
+  req.staff={permissions:role==='owner'||role==='shared'?['security']:['church'],via:role==='shared'?'passkey':'account',user_id:role==='shared'?null:'10'};next();
+ }}}));
+ app.use('/student',(req,res,next)=>{const id=req.get('x-test-student');if(!id)return res.sendStatus(401);req.publicAccount={id};next()},createAcademyExamRouter(db));
+ const http=await new Promise((resolve,reject)=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));s.on('error',reject)});
+ t.after(()=>new Promise(resolve=>http.close(resolve)));
+ const base='http://127.0.0.1:'+http.address().port;
+ async function call(path,status,{body,staff='owner',student,origin=base}={}){
+  const headers={'content-type':'application/json',origin};if(staff)headers['x-test-staff']=staff;if(student)headers['x-test-student']=student;
+  const result=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+  const raw=await result.text();assert.equal(result.status,status,path+': '+raw);
+  return raw&&result.headers.get('content-type')?.includes('json')?JSON.parse(raw):null;
+ }
+ const [ids]=await db.execute("INSERT INTO public_accounts(email,password_hash,display_name,status) VALUES ('enrolled@example.test','not-a-real-secret','Enrolled','active'),('other@example.test','not-a-real-secret','Other','active')");
+ const enrolled=String(ids.insertId),other=String(Number(ids.insertId)+1);
+ const {id:course}=await call('/staff/courses',201,{body:{title:'Sample course',slug:'sample-course'}});
+ await call('/staff/courses/'+course+'/lessons',201,{body:{title:'Opening lesson',content:'Sample lesson for the assessment test.'}});
+ await call('/staff/courses/'+course+'/publish',200,{body:{}});
+ const {id:quizId}=await call('/staff/courses/'+course+'/assessments',201,{body:{title:'Foundations assessment',kind:'exam',duration_minutes:30}});
+ const root='/staff/assessments/'+quizId,imp=root+'/questions/import';
+ await call(imp,401,{staff:null,body:{csv:quiz,mode:'preview'}});
+ await call(imp,403,{staff:'registrar',body:{csv:quiz,mode:'preview'}});
+ await call(imp,403,{staff:'shared',body:{csv:quiz,mode:'preview'}});
+ await call(imp,403,{origin:'https://example.test',body:{csv:quiz,mode:'append'}});
+ const preview=await call(imp,200,{body:{csv:quiz,mode:'preview'}});
+ assert.equal(preview.count,2);
+ assert.equal((await call(root+'/questions',200)).questions.length,0);
+ await call(imp,400,{body:{csv:quiz+'\nBroken,single_choice,1,X,Y,,C',mode:'append'}});
+ assert.equal((await call(root+'/questions',200)).questions.length,0);
+ await call(imp,201,{body:{csv:quiz,mode:'append'}});
+ await call(imp,409,{body:{csv:quiz,mode:'append'}});
+ assert.equal((await call(root+'/questions',200)).questions.length,2);
+ await db.execute('INSERT INTO academy_enrollments(course_id,account_id) VALUES (?,?)',[course,enrolled]);
+ const iso=date=>new Date(date).toISOString().replace('.000Z','Z').replace(/\.\d{3}Z$/,'Z');
+ const window={opens_at:iso(Date.now()-60000),closes_at:iso(Date.now()+7200000),duration_minutes:30,passing_percent:50,max_attempts:1};
+ await call('/student/courses/'+course+'/assessments',200,{student:enrolled}).then(r=>assert.equal(r.assessments.length,0));
+ await call(root+'/activate',400,{body:{...window,opens_at:'2026-02-31T00:00:00Z'}});
+ await call(root+'/activate',200,{body:window});
+ await call(imp,409,{body:{csv:quiz,mode:'append'}});
+ await call('/student/courses/'+course+'/assessments',403,{student:other});
+ const {attempt_id}=await call('/student/assessments/'+quizId+'/start',201,{student:enrolled,body:{}});
+ const attempt='/student/attempts/'+attempt_id;
+ const {questions}=await call(attempt,200,{student:enrolled});
+ assert.equal(questions.length,2);assert.ok(questions.every(q=>q.options.every(o=>Object.keys(o).sort().join(',')==='id,text')));
+ await call(attempt,404,{student:other});
+ const answers={[questions[0].id]:[questions[0].options[0].id],[questions[1].id]:[questions[1].options[0].id,questions[1].options[2].id]};
+ const result=await call(attempt+'/submit',200,{student:enrolled,body:{answers}});
+ assert.equal(result.earned_points,3);assert.equal(result.passed,true);
+ assert.deepEqual(await call(attempt+'/submit',200,{student:enrolled,body:{answers}}),result);
+ const history=await call('/student/my-attempts',200,{student:enrolled});
+ assert.equal(history.attempts[0].percentage,100);assert.equal(history.attempts[0].passed,true);
+ assert.equal((await call('/student/my-attempts',200,{student:other})).attempts.length,0);
+});

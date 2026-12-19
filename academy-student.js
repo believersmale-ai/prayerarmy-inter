@@ -4,6 +4,7 @@ import {Router} from 'express';
 import {createAcademyExamRouter} from './academy-exams.js';
 import {createAcademyCertificateRouter} from './academy-certificates.js';
 import {check,route} from './node-common.js';
+import {mountAcademyStudentMaterials} from './academy-materials.js';
 const id=value=>{const v=String(value??'');check(/^[1-9][0-9]{0,18}$/.test(v),400,'Invalid course ID');return v;};
 export function createAcademyStudentRouter(db){
  const router=Router();
@@ -12,6 +13,7 @@ export function createAcademyStudentRouter(db){
   if(!req.publicAccount?.roles?.some(role=>role==='student'||role==='member'))return res.status(403).json({error:'An approved member or student account is required'});
   res.set('Cache-Control','no-store');next();
  });
+ mountAcademyStudentMaterials(router,db);
  router.get('/programs',route(async(req,res)=>{check(process.env.PAI_ACADEMY_PROGRAMS_ENABLED==='true',404,'Programs unavailable');const [rows]=await db.execute("SELECT p.id,p.title,p.description,p.level,COUNT(pc.course_id) AS course_count FROM academy_programs p JOIN academy_program_courses pc ON pc.program_id=p.id JOIN academy_courses c ON c.id=pc.course_id AND c.status='published' WHERE p.status='published' GROUP BY p.id,p.title,p.description,p.level ORDER BY p.title LIMIT 100");res.json({programs:rows.map(p=>({...p,id:String(p.id)}))})}));
  router.get('/programs/:id',route(async(req,res)=>{check(process.env.PAI_ACADEMY_PROGRAMS_ENABLED==='true',404,'Programs unavailable');const programId=id(req.params.id);const [programs]=await db.execute("SELECT id,title,description,level FROM academy_programs WHERE id=? AND status='published'",[programId]);check(programs.length===1,404,'Program unavailable');const [courses]=await db.execute("SELECT c.id,c.title,c.description,pc.position,CASE WHEN e.id IS NULL THEN 'not_enrolled' ELSE e.status END AS enrollment_status FROM academy_program_courses pc JOIN academy_courses c ON c.id=pc.course_id AND c.status='published' LEFT JOIN academy_enrollments e ON e.course_id=c.id AND e.account_id=? WHERE pc.program_id=? ORDER BY pc.position,c.id",[req.publicAccount.id,programId]);res.json({program:{...programs[0],id:String(programs[0].id)},courses:courses.map(c=>({...c,id:String(c.id)}))})}));
  router.get('/dashboard',route(async(req,res)=>{
