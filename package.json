@@ -9,7 +9,8 @@
     "test:database": "node tests/database.integration.mjs",
     "test:church": "node tests/church.integration.mjs",
     "test:church:browser": "node tests/church.browser.mjs && node tests/public-website.browser.mjs",
-    "test:public:browser": "node tests/public-website.browser.mjs"
+    "test:public:browser": "node tests/public-website.browser.mjs",
+    "dispatch:attendance-summaries": "node scripts/dispatch-attendance-summaries.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

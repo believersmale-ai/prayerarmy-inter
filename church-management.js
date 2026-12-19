@@ -1,3 +1,4 @@
+import { createAttendanceSummary } from "./attendance-summary-mail.js";
 import { Router } from "express";
 import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -1061,6 +1062,7 @@ export function createChurchManagement(store, staff) {
         if (state !== "open" && gateEnabled())
           await query("UPDATE church_gate_devices SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP()),setup_digest=NULL,token_digest=NULL WHERE session_id=? AND revoked_at IS NULL", [id], c);
         await audit(req, "session", id, "session." + state, ["state"], c);
+        if (old.state === "open" && state === "closed") await attendanceSummary.enqueueClosed(old, c);
       });
       res.json({
         session: await sessionView(id),
@@ -2417,6 +2419,8 @@ export function createChurchManagement(store, staff) {
       });
     }),
   );
+  const attendanceSummary = createAttendanceSummary(store);
+  attendanceSummary.register({ admin: router, permit, audit });
   const gateRouter = createChurchGate(store, { admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
   registerManagedGate(store, { gate: gateRouter, admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
   const initialize = async () => {
@@ -2429,6 +2433,7 @@ export function createChurchManagement(store, staff) {
       "017_church_gate_managed.sql",
       "018_church_gate_enrollment.sql",
       "019_church_gate_headcount.sql",
+      "020_church_attendance_summary.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),
