@@ -35,6 +35,15 @@ export async function runGateDisplayIntegration({ church, call, db, roles }) {
   const packet = await current(device.device_token);
   assert.equal(packet.response.headers.get("cache-control"), "no-store");
   assert.deepEqual(packet.data, { active: false, display });
+  for(const path of ["https://elsewhere.example/a.jpg","//elsewhere.example/a.jpg","/assets/uploads/../secret.jpg","/assets/uploads/video.mp4","/assets/uploads/example.jpg?x=1","/assets/images/x%2fsecret.png"]) {
+    await save({...display,background_url:path},{expected:400});
+  }
+  const photo={...display,background_url:"/assets/uploads/example.webp"};
+  assert.deepEqual((await save({...display,background_url:"assets/uploads/example.webp"})).data.display,photo);
+  assert.deepEqual((await save(display)).data.display,photo);
+  assert.deepEqual((await current(device.device_token)).data,{active:false,display:photo});
+  await save({...display,background_url:""});
+  assert.deepEqual((await current(device.device_token)).data,{active:false,display});
   const time = (offset) => new Date(Date.now() + offset * 60000).toISOString();
   const service = (await church("/sessions", {
     method: "POST", body: { title: "Test kiosk display", starts_at: time(0), ends_at: time(90) },
