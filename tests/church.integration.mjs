@@ -1,3 +1,4 @@
+import { runMediaBroadcastIntegration } from "./media-broadcast.integration.mjs";
 import { runGateDisplayIntegration } from "./gate-display.integration.mjs";
 import { runGateEnrollmentIntegration } from "./gate-enrollment.integration.mjs";
 import { runManagedGateIntegration } from "./gate-managed.integration.mjs";
@@ -771,6 +772,7 @@ try {
   await runManagedGateIntegration({ church, call, db, roles });
   await runGateEnrollmentIntegration({ church, call, db, roles });
   await runGateDisplayIntegration({ church, call, db, roles });
+  await runMediaBroadcastIntegration({ call, church, db, roles, base });
   const volunteerShiftId = await runVolunteerIntegration({ church, roles, db });
   const memberCheckin = await runMemberCheckinIntegration({
     church,
@@ -816,7 +818,7 @@ try {
   );
   await church("/reports/attendance" + range, { expected: 422 });
   console.log(
-    "PASS church integration (including kiosk display): Owner-approved tablet enrollment, managed and paired gate/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
+    "PASS church integration (including Media role broadcast and upload) (including kiosk display): Owner-approved tablet enrollment, managed and paired gate/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
   );
 } catch (error) {
   console.error(logs.slice(-4000));
