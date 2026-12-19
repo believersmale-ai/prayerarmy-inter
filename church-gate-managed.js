@@ -1,3 +1,4 @@
+import { gateDisplay, registerGateDisplay } from "./church-gate-display.js";
 import { registerGateEnrollment } from "./church-gate-enrollment.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { check, clean, hash, hmac, object, route } from "./node-common.js";
@@ -11,6 +12,15 @@ const queryLive = `SELECT w.session_id,w.window_id,w.ends_at
   FROM church_gate_managed_window w JOIN church_sessions s ON s.id=w.session_id
   WHERE w.singleton=1 AND w.window_id IS NOT NULL AND s.state='open'
     AND w.ends_at>UTC_TIMESTAMP() AND s.ends_at>UTC_TIMESTAMP()`;
+const breakdownKeys = ["adult_men", "adult_women", "children", "unspecified"];
+const groupBreakdown = (source, size) => {
+  if (source === undefined) return null; // Older apps report only the total.
+  const value = object(source);
+  check(Object.keys(value).length === breakdownKeys.length && breakdownKeys.every((key) => Object.hasOwn(value, key) && Number.isInteger(value[key]) && value[key] >= 0 && value[key] <= 20), 400, "Enter valid whole-number group counts");
+  check(breakdownKeys.reduce((total, key) => total + value[key], 0) === size, 400, "Group counts must add up to the number of people checking in");
+  return breakdownKeys.map((key) => value[key]);
+};
+const breakdownResponse = (row) => Object.fromEntries(breakdownKeys.map((key) => [key, Number(row[key] || 0)]));
 const noCache = (req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
@@ -27,6 +37,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
   const gateStaff = [noCache, permit("attendance_manage"), named];
   const provisioning = [noCache, permit("security"), named];
   registerGateEnrollment(store, { gate, admin, provisioning, idOf, audit, transaction, view, noCache, tls, managedGateEnabled });
+  registerGateDisplay(store, { admin, provisioning, audit, transaction });
   const getDevice = (digest, connection, lock = false) => one(
     "SELECT id FROM church_gate_managed_devices WHERE token_digest=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()" + (lock ? " FOR UPDATE" : ""),
     [digest], connection,
@@ -106,12 +117,26 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     const id = idOf(req.params.id), { page, limit } = pageOf(req.query);
     check(await one("SELECT id FROM church_sessions WHERE id=?", [id]), 404, "Service session not found");
     const rows = await query(
-      `SELECT id,display_name,phone_last4,declared_kind,headcount,arrived_at FROM church_gate_managed_arrivals
-        WHERE session_id=? ORDER BY arrived_at DESC,id LIMIT ${limit} OFFSET ${(page - 1) * limit}`, [id],
+      `SELECT a.id,a.display_name,a.phone_last4,a.declared_kind,a.headcount,a.arrived_at,
+          COALESCE(d.adult_men,0) adult_men,COALESCE(d.adult_women,0) adult_women,COALESCE(d.children,0) children,
+          COALESCE(d.unspecified,a.headcount) unspecified
+        FROM church_gate_managed_arrivals a LEFT JOIN church_gate_arrival_breakdown d ON d.arrival_id=a.id
+        WHERE a.session_id=? ORDER BY a.arrived_at DESC,a.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`, [id],
     );
-    const total = Number((await one("SELECT COUNT(*) AS n FROM church_gate_managed_arrivals WHERE session_id=?", [id])).n);
+    const summary = await one(
+      `SELECT COUNT(*) arrivals,SUM(a.headcount) headcount,SUM(d.adult_men) adult_men,SUM(d.adult_women) adult_women,
+          SUM(d.children) children,SUM(COALESCE(d.unspecified,a.headcount)) unspecified
+        FROM church_gate_managed_arrivals a LEFT JOIN church_gate_arrival_breakdown d ON d.arrival_id=a.id
+        WHERE a.session_id=?`, [id],
+    );
+    const total = Number(summary.arrivals);
     res.json({
-      arrivals: rows.map((row) => ({ ...view(row), headcount: Number(row.headcount), source: "managed_device_self_reported", status: "unverified" })),
+      arrivals: rows.map((row) => ({
+        id: row.id, display_name: row.display_name, phone_last4: row.phone_last4, declared_kind: row.declared_kind,
+        headcount: Number(row.headcount), arrived_at: view(row).arrived_at, breakdown: breakdownResponse(row),
+        source: "managed_device_self_reported", status: "unverified",
+      })),
+      summary: { arrivals: total, headcount: Number(summary.headcount || 0), breakdown: breakdownResponse(summary) },
       total, page, limit,
     });
   }));
@@ -127,13 +152,16 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     next();
   });
   gate.get("/current", noCache, deviceEntry("church_gate_managed_current", 360), route(async (_req, res) => {
-    const live = await one(queryLive);
-    res.json(live ? { active: true, session_id: live.session_id, window_id: live.window_id } : { active: false });
+    const [live, display] = await Promise.all([one(queryLive), gateDisplay(config)]);
+    res.json({
+      ...(live ? { active: true, session_id: live.session_id, window_id: live.window_id } : { active: false }),
+      ...(display ? { display } : {}),
+    });
   }));
   gate.post("/managed-arrivals", noCache, deviceEntry("church_gate_managed_arrival", 240), route(async (req, res) => {
     check(req.is("application/json"), 400, "Send a JSON check-in");
     const body = object(req.body), id = idOf(body.session_id), windowId = idOf(body.window_id);
-    const arrival = parseGateArrival(body);
+    const arrival = parseGateArrival(body), breakdown = groupBreakdown(body.breakdown, arrival.size);
     const key = hmac((await config()).formSecret, JSON.stringify([id, arrival.phone, normalizedName(arrival.name)]));
     await transaction(async (c) => {
       const s = await lockSession(id, c), live = await lockWindow(c);
@@ -149,9 +177,14 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
         "SELECT COUNT(*) n FROM church_gate_managed_arrivals WHERE session_id=? AND arrived_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE)", [id], c,
       );
       check(Number(recent.n) < 120, 429, "Check-in is busy. Try again shortly.");
+      const arrivalId = randomUUID();
       await query(
         "INSERT INTO church_gate_managed_arrivals(id,session_id,window_id,device_id,request_id,identity_digest,display_name,phone_last4,declared_kind,headcount,arrived_at) VALUES (?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())",
-        [randomUUID(), id, windowId, device.id, arrival.requestId, key, arrival.name, arrival.phone.slice(-4), arrival.kind, arrival.size], c,
+        [arrivalId, id, windowId, device.id, arrival.requestId, key, arrival.name, arrival.phone.slice(-4), arrival.kind, arrival.size], c,
+      );
+      if (breakdown) await query(
+        "INSERT INTO church_gate_arrival_breakdown(arrival_id,adult_men,adult_women,children,unspecified) VALUES (?,?,?,?,?)",
+        [arrivalId, ...breakdown], c,
       );
     });
     res.json({ message: "Check-in received. Welcome!" });

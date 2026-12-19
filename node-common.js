@@ -190,21 +190,16 @@ export function createStore(db) {
     check(row, 503, "Backend initialization is not complete");
     return JSON.parse(row.data);
   };
-  const updateConfig = (patch) =>
-    transaction(async (connection) => {
-      const row = await one(
-        "SELECT data FROM node_config WHERE id = 1 FOR UPDATE",
-        [],
-        connection,
-      );
+  const updateConfig = async (patch, connection) => {
+    const apply = async (c) => {
+      const row = await one("SELECT data FROM node_config WHERE id = 1 FOR UPDATE", [], c);
+      check(row, 503, "Backend initialization is not complete");
       const data = { ...JSON.parse(row.data), ...patch };
-      await query(
-        "UPDATE node_config SET data = ? WHERE id = 1",
-        [JSON.stringify(data)],
-        connection,
-      );
+      await query("UPDATE node_config SET data = ? WHERE id = 1", [JSON.stringify(data)], c);
       return data;
-    });
+    };
+    return connection ? apply(connection) : transaction(apply);
+  };
   const rate = async (req, bucket, max, seconds = 3600) => {
     const secret = (await config()).formSecret;
     const key = `${bucket}:${hmac(secret, req.ip || "unknown")}`;

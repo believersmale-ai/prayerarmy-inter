@@ -36,3 +36,10 @@ This is the preferred dedicated-device flow. No scan, identifier entry, staff us
 4. The Owner can revoke the tablet from the same page. Revocation blocks service status, arrivals, and any device reclaim. A revoked or declined device is not automatically re-enrolled. Unclaimed, terminal request rows older than 30 days are purged when the server receives a new request; active device authorizations and attendance data are unaffected.
 
 Do not start accepting real attendance until a signed physical tablet and a named Owner have completed this flow on the hosted environment.
+
+### Update the kiosk welcome screen
+
+A named Owner can edit **Church Management → Attendance → Kiosk display settings**. The welcome title, message, and optional notice are plain text (up to 60, 160, and 100 UTF-16 units, respectively). Blank title or message keeps the app's built-in copy, and a blank notice hides it. Use no names, contact details, secrets, or links. The app receives the copy on its next authenticated status check. This setting does not open the gate, change device permissions, render HTML or remotely change software, enrollment, offline, or submission behavior.
+### Optional household counts
+
+A managed tablet can send an optional `breakdown` with four non-negative integers: `adult_men`, `adult_women`, `children`, and `unspecified`. Counts must add to the reported party size (at most 20). Omit the breakdown when a group does not provide it; older app submissions and stored rows then count everyone as “Not specified.” The staff-only service view shows counts per arrival and totals across all reported arrivals. These self-reported totals do not modify confirmed individual attendance. Never enter a child's name, age, or contact information for the optional headcount.

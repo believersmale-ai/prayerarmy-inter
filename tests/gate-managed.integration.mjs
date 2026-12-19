@@ -83,4 +83,39 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await db.execute("UPDATE church_gate_managed_devices SET expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE id=?", [p2.device_id]);
   await current(p2.device_token, 401);
   await state(other.id, "cancelled");
+  const household = await service("Gate headcount fixture");
+  const kiosk = (await authorize("Headcount test tablet")).data.device_token;
+  await state(household.id, "open");
+  await window(household.id, true);
+  const headcountWindow = (await current(kiosk)).data;
+  const oldRequest = { ...input, session_id: household.id, window_id: headcountWindow.window_id, request_id: randomUUID(), name: "Older Sample Household", group_size: 5 };
+  await submit(oldRequest, kiosk);
+  const breakdown = { adult_men: 1, adult_women: 1, children: 2, unspecified: 0 };
+  const newRequest = { ...oldRequest, request_id: randomUUID(), name: "New Sample Household", group_size: 4, breakdown };
+  for (const invalid of [
+    null, [], { children: 4 }, { ...breakdown, children: "2" }, { ...breakdown, children: 2.5 },
+    { ...breakdown, children: -1 }, { ...breakdown, children: 0 }, { ...breakdown, unspecified: 21 },
+    { ...breakdown, children_names: ["sample"] },
+  ]) await submit({ ...newRequest, breakdown: invalid }, kiosk, 400);
+  const duplicateReports = await Promise.all([
+    submit(newRequest, kiosk), submit(newRequest, kiosk),
+    submit({ ...newRequest, request_id: randomUUID() }, kiosk),
+  ]);
+  for (const result of duplicateReports) assert.deepEqual(result.data, { message: "Check-in received. Welcome!" });
+  const reports = (await privateRows(household.id)).data;
+  assert.equal(reports.total, 2);
+  assert.deepEqual(reports.summary, { arrivals: 2, headcount: 9, breakdown: { adult_men: 1, adult_women: 1, children: 2, unspecified: 5 } });
+  assert.deepEqual(reports.arrivals.find(row => row.display_name === "New Sample Household").breakdown, breakdown);
+  const legacy = reports.arrivals.find(row => row.display_name === "Older Sample Household");
+  assert.deepEqual(legacy.breakdown, { adult_men: 0, adult_women: 0, children: 0, unspecified: 5 });
+  assert.match(legacy.arrived_at, /^\d{4}-\d{2}-\d{2}T/);
+  const paged = (await church(path(household.id) + "/gate-managed-arrivals?limit=1&page=2")).data;
+  assert.equal(paged.arrivals.length, 1);
+  assert.deepEqual(paged.summary, reports.summary);
+  assert.equal((await church(path(household.id))).data.stats.present, 0);
+  const [persisted] = await db.execute("SELECT COUNT(*) n FROM church_gate_arrival_breakdown");
+  assert.equal(Number(persisted[0].n), 1);
+  await privateRows(household.id, { cookie: roles.usher, expected: 403 });
+  await window(household.id, false);
+
 }

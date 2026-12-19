@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${sdk:?Set ANDROID_HOME for SDK 35.}"
 tools="$sdk/build-tools/35.0.0"; platform="$sdk/platforms/android-35/android.jar"
-version=${GATE_VERSION_CODE:-4}
+version=${GATE_VERSION_CODE:-6}
 [[ "$version" =~ ^[1-9][0-9]{0,9}$ ]] && (( version <= 2100000000 )) || { echo "Invalid version code."; exit 1; }
 mode=${GATE_BUILD:-internal}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/prayer-army-gate.XXXXXX")

@@ -606,13 +606,14 @@
   }
   async function sessions() {
     $("#page-content").innerHTML =
-      `${managedTabletPanel()}<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
+      `${managedTabletPanel()}${gateDisplayPanel()}<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
     $("#session-state-filter").onchange = () => {
       state.sessions.state = $("#session-state-filter").value;
       state.sessions.page = 1;
       sessionRows().catch((e) => status(e.message));
     };
     bindManagedTablets($("#managed-device-panel"));
+    bindGateDisplay($("#gate-display-settings"));
     await sessionRows();
   }
   async function sessionRows() {
@@ -970,6 +971,60 @@
     });
     refresh();
   }
+  function gateDisplayPanel() {
+    if (!can("security")) return "";
+    return `<details id="gate-display-settings" class="gate-arrivals-panel">
+      <summary><strong>Kiosk display settings</strong><span>Welcome text and notice</span></summary>
+      <div class="gate-arrivals-body">
+        <p class="muted">These words appear on authorized entrance tablets. Leave a field blank to use the app default or hide the notice. Do not include personal details.</p>
+        <form id="gate-display-form" autocomplete="off">
+          <fieldset id="gate-display-fields" class="form-grid" disabled>
+            <label>Welcome title <input name="title" maxlength="60"></label>
+            <label>Welcome message <input name="message" maxlength="160"></label>
+            <label>Short notice <input name="notice" maxlength="100"></label>
+          </fieldset>
+          <p id="gate-display-result" role="status" aria-live="polite"></p>
+          <div class="actions"><button type="submit" class="button primary" disabled>Save kiosk display</button></div>
+        </form>
+      </div></details>`;
+  }
+  function bindGateDisplay(panel) {
+    if (!panel) return;
+    const form = $("#gate-display-form", panel);
+    const notice = $("#gate-display-result", panel);
+    const button = form.querySelector("button");
+    const fields = $("#gate-display-fields", panel);
+    const keys = ["title", "message", "notice"];
+    let loading = false;
+    const populate = ({ display }) => {
+      for (const key of keys) form.elements.namedItem(key).value = display[key] || "";
+    };
+    panel.addEventListener("toggle", async () => {
+      if (!panel.open || loading) return;
+      loading = true;
+      button.disabled = fields.disabled = true;
+      notice.textContent = "Loading kiosk display settings…";
+      try {
+        populate(await api("/gate-display"));
+        notice.textContent = "";
+        button.disabled = fields.disabled = false;
+      } catch (error) { notice.textContent = error.message; }
+      finally { loading = false; }
+    });
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (loading || button.disabled) return;
+      const body = Object.fromEntries(keys.map(key => [key, form.elements.namedItem(key).value]));
+      loading = true;
+      button.disabled = fields.disabled = true;
+      notice.textContent = "Saving display settings…";
+      try {
+        populate(await api("/gate-display", { method: "PUT", body }));
+        notice.textContent = "Saved. Authorized tablets pick up the text when they next check in with the server.";
+      } catch (error) { notice.textContent = error.message; }
+      finally { loading = false; button.disabled = fields.disabled = false; }
+    };
+  }
   function managedGatePanel(session) {
     if (!can("attendance_manage") || session.gate_managed_manage !== true) return "";
     return `<details id="managed-gate-panel" class="gate-arrivals-panel">
@@ -980,6 +1035,7 @@
         <div id="managed-window-controls" class="actions"></div>
         <div id="managed-arrivals" aria-live="polite"></div>
         ${managedTabletPanel()}
+      ${gateDisplayPanel()}
       </div></details>`;
   }
   function bindManagedGate(session) {
@@ -1013,19 +1069,24 @@
         }
       };
     };
+    const groups = [["adult_men", "Adult men"], ["adult_women", "Adult women"], ["children", "Children"], ["unspecified", "Not specified"]];
+    const showBreakdown = (counts = {}) => groups.filter(([key]) => Number(counts[key]) > 0)
+      .map(([key, label]) => `${label}: ${Number(counts[key])}`).join(" · ");
     const loadRows = async (page = 1) => {
       data.textContent = "Loading reported arrivals…";
       try {
         const result = await api(base + "/gate-managed-arrivals?page=" + page);
         if (!isCurrent()) return;
-        const rows = result.arrivals;
-        data.innerHTML = `<h3>Self-reported arrivals</h3>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">Reported name</th><th scope="col">Arrived</th><th scope="col">Reported type</th><th scope="col">People</th></tr></thead><tbody>${rows.map(row => `<tr><td data-gate-label="Name">${esc(row.display_name)}<small>Phone ending ${esc(row.phone_last4)}</small></td><td data-gate-label="Arrived">${esc(dateTime(row.arrived_at))}</td><td data-gate-label="Type">${row.declared_kind === "member" ? "Member (unverified)" : "Visitor (unverified)"}</td><td data-gate-label="People">${Number(row.headcount)}</td></tr>`).join("")}</tbody></table></div>` : "<p>No arrivals have been reported by managed tablets.</p>"}<div class="actions"><button type="button" id="managed-prev" ${page <= 1 ? "disabled" : ""}>Previous</button><button type="button" id="managed-next" ${page * result.limit >= result.total ? "disabled" : ""}>Next</button><button type="button" id="managed-refresh">Refresh arrivals</button></div>`;
+        const rows = result.arrivals, summary = result.summary;
+        const totals = summary?.arrivals ? `<p class="muted"><strong>${Number(summary.headcount)} people reported across ${Number(summary.arrivals)} arrivals.</strong> ${showBreakdown(summary.breakdown)}</p>` : "";
+        data.innerHTML = `<h3>Self-reported arrivals</h3>${totals}${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">Reported name</th><th scope="col">Arrived</th><th scope="col">Reported type</th><th scope="col">People</th></tr></thead><tbody>${rows.map(row => `<tr><td data-gate-label="Name">${esc(row.display_name)}<small>Phone ending ${esc(row.phone_last4)}</small></td><td data-gate-label="Arrived">${esc(dateTime(row.arrived_at))}</td><td data-gate-label="Type">${row.declared_kind === "member" ? "Member (unverified)" : "Visitor (unverified)"}</td><td data-gate-label="People">${Number(row.headcount)}${row.breakdown ? `<small>${showBreakdown(row.breakdown)}</small>` : ""}</td></tr>`).join("")}</tbody></table></div>` : "<p>No arrivals have been reported by managed tablets.</p>"}<div class="actions"><button type="button" id="managed-prev" ${page <= 1 ? "disabled" : ""}>Previous</button><button type="button" id="managed-next" ${page * result.limit >= result.total ? "disabled" : ""}>Next</button><button type="button" id="managed-refresh">Refresh arrivals</button></div>`;
         $("#managed-prev", data).onclick = () => loadRows(page - 1);
         $("#managed-next", data).onclick = () => loadRows(page + 1);
         $("#managed-refresh", data).onclick = () => loadRows(page);
       } catch (error) { if (isCurrent()) data.textContent = error.message; }
     };
     bindManagedTablets($("#managed-device-panel", panel));
+    bindGateDisplay($("#gate-display-settings", panel));
     panel.addEventListener("toggle", () => {
       if (panel.open) {
         loadWindow().catch(error => { if (isCurrent()) message.textContent = error.message; });

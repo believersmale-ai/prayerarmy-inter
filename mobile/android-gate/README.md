@@ -55,3 +55,18 @@ increment version for each new release. Android 6.0/API 23 minimum. The APK
 targets only https://prayerarmyinternational.com in production, rejects
 redirects, and disables cleartext and backups. Do not distribute before
 server deployment, Android device testing, and stable release signing.
+
+The authenticated current-status response can also include optional
+`display:{title,message,notice}` containing bounded plain text. The app displays
+it on the authorized welcome / waiting screens during a successful online status
+poll. Text is rechecked locally. Missing or invalid values fall back independently
+to the built-in welcome and no notice. Offline messages, approval notices,
+check-in controls, privacy language and confirmation remain native and unchanged.
+No downloaded scripts, HTML, WebView, or self-update mechanism is involved.
+
+Church check-in can optionally send an aggregate headcount broken down as adult
+men, adult women, children and not specified. Leaving it off works exactly as
+before. In group mode, unspecific counts are calculated from the remainder
+after completed categories. The kiosk collects one adult contact, never children's
+names or ages. Category counts travel in the originally encrypted retry payload
+and cannot change after submission until a fresh check-in starts.
