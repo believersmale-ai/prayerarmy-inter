@@ -670,6 +670,81 @@ const buildEventList = (s) => {
   });
 };
 
+// Public website calendar; never reads the church register or member schedule.
+const calendarRoot = $('#events-calendar');
+const calendarZone = 'Africa/Accra';
+const calendarFmt = (options) => new Intl.DateTimeFormat('en-GH', { ...options, timeZone: calendarZone });
+const calendarDate = calendarFmt({ year: 'numeric', month: 'long', day: 'numeric' });
+const calendarMonth = calendarFmt({ year: 'numeric', month: 'long' });
+const calendarTime = calendarFmt({ hour: 'numeric', minute: '2-digit' });
+const thisMonth = new Date();
+let selectedCalendarMonth = new Date(Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth(), 1));
+let publishedCalendarEvents = [];
+const calendarDay = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+const parseCalendarDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|T.*(?:Z|[+-]\d{2}:\d{2})$)/i.test(s)) return null;
+  const d = new Date(s);
+  return Number.isFinite(d.getTime()) ? d : null;
+};
+function drawPublicCalendar() {
+  if (!calendarRoot) return;
+  const year = selectedCalendarMonth.getUTCFullYear(), month = selectedCalendarMonth.getUTCMonth();
+  const first = Date.UTC(year, month, 1), next = Date.UTC(year, month + 1, 1);
+  const count = new Date(next - 1).getUTCDate(), offset = selectedCalendarMonth.getUTCDay();
+  const events = publishedCalendarEvents.filter(ev => ev.first < next && ev.last >= first);
+  $('#calendar-month').textContent = calendarMonth.format(selectedCalendarMonth);
+  const body = $('#calendar-days'), agenda = $('#calendar-agenda');
+  body.replaceChildren(); agenda.replaceChildren();
+  for (let rowIndex = 0; rowIndex < Math.ceil((count + offset) / 7); rowIndex++) {
+    const row = document.createElement('tr');
+    for (let col = 0; col < 7; col++) {
+      const cell = document.createElement('td'), day = rowIndex * 7 + col + 1 - offset;
+      if (day >= 1 && day <= count) {
+        const key = Date.UTC(year, month, day), hits = events.filter(ev => ev.first <= key && ev.last >= key);
+        cell.textContent = String(day);
+        if (key === calendarDay(new Date())) cell.setAttribute('aria-current', 'date');
+        if (hits.length) {
+          cell.classList.add('has-public-event');
+          const hint = document.createElement('span'); hint.className = 'calendar-sr';
+          hint.textContent = ', ' + hits.length + (hits.length === 1 ? ' event' : ' events');
+          cell.append(hint);
+        }
+      }
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  for (const ev of events) {
+    const li = document.createElement('li'), title = document.createElement('strong'), when = document.createElement('time');
+    title.textContent = ev.title;
+    when.dateTime = ev.start.toISOString();
+    when.textContent = calendarDate.format(ev.start) + (ev.timed ? ' · ' + calendarTime.format(ev.start) : '') + (ev.last !== ev.first ? ' to ' + calendarDate.format(ev.end) : '');
+    li.append(title, when); agenda.append(li);
+  }
+  $('#calendar-empty').hidden = events.length > 0;
+}
+function renderPublicCalendar(settings) {
+  if (!calendarRoot) return;
+  const seen = new Set();
+  publishedCalendarEvents = [settings.event, ...(Array.isArray(settings.events) ? settings.events : [])].flatMap(ev => {
+    if (!ev || ev.published === false || ev.private === true || ev.visibility === 'private') return [];
+    const title = typeof ev.title === 'string' ? ev.title.trim() : '', start = parseCalendarDate(ev.start);
+    if (!title || !start) return [];
+    const validEnd = parseCalendarDate(ev.end), end = validEnd && validEnd >= start ? validEnd : start;
+    const key = title.toLowerCase() + '|' + start.toISOString();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ title, start, end, first: calendarDay(start), last: calendarDay(end), timed: ev.start.includes('T') }];
+  }).sort((a, b) => a.start - b.start);
+  drawPublicCalendar();
+}
+for (const [id, direction] of [['calendar-prev', -1], ['calendar-next', 1]]) {
+  $('#'+id)?.addEventListener('click', () => {
+    selectedCalendarMonth = new Date(Date.UTC(selectedCalendarMonth.getUTCFullYear(), selectedCalendarMonth.getUTCMonth()+direction, 1));
+    drawPublicCalendar();
+  });
+}
+
 const goToEvent = (i, { user = false } = {}) => {
   const track = $('#events-track');
   if (!track || !eventsState.count) return;
@@ -1225,36 +1300,26 @@ const applySettings = (s) => {
     }
   }
 
+  $('#live')?.setAttribute('data-broadcast-state', isLive ? 'live' : 'offline');
   if (liveIndicator) {
-    if (isLive) {
-      liveIndicator.textContent = '● BROADCASTING LIVE NOW';
-      liveIndicator.style.background = '#e53e3e';
-      liveIndicator.style.animation = 'blink 1.2s infinite';
-    } else {
-      liveIndicator.textContent = '● LIVE SERVICE';
-      liveIndicator.style.background = '#b53a30';
-      liveIndicator.style.animation = 'none';
-    }
+    liveIndicator.textContent = isLive ? 'Broadcasting live' : 'Not live now';
   }
 
   if (liveTitle && s.live?.title) liveTitle.textContent = s.live.title;
   if (liveDesc && s.live?.description) liveDesc.textContent = s.live.description;
 
-  if (liveBtn) {
-    liveBtn.href = '#live-video-frame';
-    liveBtn.removeAttribute('target');
-    liveBtn.removeAttribute('rel');
-    liveBtn.innerHTML = isLive ? 'Play Live Broadcast <span>▶</span>' : 'Preview Live Stream <span>▶</span>';
-    if (!liveBtn.dataset.liveBound) {
-      liveBtn.dataset.liveBound = '1';
-      liveBtn.addEventListener('click', e => { e.preventDefault(); triggerLivePlay(); });
-    }
+  if (liveBtn && !liveBtn.dataset.liveBound) {
+    liveBtn.dataset.liveBound = '1';
+    liveBtn.addEventListener('click', e => {
+      if (liveBtn.getAttribute('href') !== '#live-video-frame') return;
+      e.preventDefault(); triggerLivePlay();
+    });
   }
 
   if (liveStatus) {
-    liveStatus.innerHTML = isLive
-      ? '<span class="pulse" style="background:#e53e3e"></span> Service is currently live - tune in now!'
-      : `<span class="pulse"></span> ${escapeHtml(s.live?.statusNote || 'Regular Sunday and Prophetic Services streamed live')}`;
+    const note = typeof s.live?.statusNote === 'string' ? s.live.statusNote.trim() : '';
+    liveStatus.hidden = isLive || !note;
+    liveStatus.textContent = note;
   }
 
   // Inline live video player -- previews with a thumbnail + play button and,
@@ -1329,17 +1394,30 @@ const applySettings = (s) => {
     };
 
     if (ytId) {
-      liveThumb.style.backgroundImage = `url('https://img.youtube.com/vi/${ytId}/hqdefault.jpg')`;
+      liveThumb.style.backgroundImage = `url('https://img.youtube.com/vi/${ytId}/hqdefault.jpg'), ` + cssUrl(s.hero?.bgImage || 'assets/images/FB_IMG_1790281547438.jpg');
     } else {
       liveThumb.style.backgroundImage = cssUrl(s.hero?.bgImage || 'assets/images/FB_IMG_1790281547438.jpg');
     }
 
     const canPlayInline = Boolean(ytId || isDirectVideo);
     livePlayBtn.hidden = !canPlayInline;
+    liveFrame.dataset.playable = String(canPlayInline);
+    const unavailable = $('#broadcast-unavailable');
+    if (unavailable) {
+      unavailable.hidden = canPlayInline;
+      $('#broadcast-unavailable-title').textContent = isLive ? 'On-site stream unavailable' : 'No broadcast at the moment';
+      $('#broadcast-unavailable-copy').textContent = isLive ? 'Use the published channel links if available, or catch up with a recent message.' : 'Catch up on recent messages while you wait for the next service.';
+    }
+    if (liveBtn) {
+      liveBtn.href = canPlayInline ? '#live-video-frame' : '#sermons';
+      liveBtn.removeAttribute('target');
+      liveBtn.removeAttribute('rel');
+      liveBtn.textContent = canPlayInline ? (isLive ? 'Watch live on this page' : 'Play available video') : 'Watch recent messages';
+    }
     liveThumb.style.cursor = canPlayInline ? 'pointer' : 'default';
     liveCaption.textContent = isLive
-      ? (canPlayInline ? '🔴 LIVE - tap to watch' : 'Live now - link not yet configured for on-site playback')
-      : (canPlayInline ? 'Tap to preview' : 'Live preview will appear here once a stream link is set');
+      ? (canPlayInline ? 'Select play to watch the service here' : 'This broadcast is not available in the on-site player')
+      : (canPlayInline ? 'Play the available video' : 'No on-site broadcast at the moment');
 
     livePlayBtn.onclick = startPlayback;
     liveThumb.onclick = () => { if (canPlayInline) startPlayback(); };
@@ -1417,6 +1495,7 @@ const applySettings = (s) => {
   if (s.event?.stackCaption && $('#event-stack-caption')) $('#event-stack-caption').textContent = s.event.stackCaption;
   wireEventsUI();
   renderEvents(s);
+  renderPublicCalendar(s);
   renderWeekly(s);
   renderVerse(s);
   initTracking(s.tracking);
@@ -1846,47 +1925,11 @@ const PAY_ICONS = {
   other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.7a4.3 4.3 0 0 1 7.5 2.8c0 5.4-7.5 10-7.5 10z"/></svg>'
 };
 const PAY_TYPE_LABEL = { momo: 'Mobile Money', bank: 'Bank Transfer', online: 'Online', other: 'Other' };
-const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
-const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-
-const copyText = async (text) => {
-  try { await navigator.clipboard.writeText(text); return true; } catch {}
-  const previousFocus = document.activeElement;
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  let ok = false; try { ok = document.execCommand('copy'); } catch {}
-  ta.remove();
-  previousFocus?.focus?.({ preventScroll: true });
-  return ok;
-};
-
 // Keep every configured value exact; do not infer account numbers or payment providers.
 const givingWebUrl = value => {
   const href = safeHref(value);
   if (!/^https?:\/\//i.test(href)) return null;
   try { return new URL(href); } catch { return null; }
-};
-const configureGivingCopy = (btn, value, label, buttonLabel = 'Copy') => {
-  if (!btn) return;
-  btn.setAttribute('aria-label', `Copy ${label}`);
-  btn.title = `Copy ${label}`;
-  btn.setAttribute('aria-live', 'polite');
-  let resetTimer;
-  const showCopyState = copied => {
-    btn.innerHTML = (copied ? CHECK_SVG : COPY_SVG) + `<span>${copied ? 'Copied' : buttonLabel}</span>`;
-    btn.classList.toggle('done', copied);
-    btn.setAttribute('aria-label', `${copied ? 'Copied' : 'Copy'} ${label}`);
-  };
-  showCopyState(false);
-  btn.onclick = async () => {
-    if (await copyText(value)) {
-      clearTimeout(resetTimer);
-      showCopyState(true);
-      showToast(`${label} copied`);
-      resetTimer = setTimeout(() => showCopyState(false), 1800);
-    } else showToast('Could not copy. You can select and copy the displayed details instead.', false);
-  };
 };
 const givingPaymentAction = (href, label, title) => {
   const wrap = document.createElement('div');
@@ -1951,11 +1994,6 @@ const renderPayMethods = (methods = [], directLink = '') => {
         } else {
           const v = document.createElement('span'); v.className = 'pay-value'; v.textContent = value;
           dd.appendChild(v);
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'pay-copy';
-          configureGivingCopy(btn, value, label);
-          dd.appendChild(btn);
         }
         row.append(dt, dd);
         dl.appendChild(row);
@@ -1988,7 +2026,6 @@ const renderGivingOptions = (giving = {}) => {
     momoBox.hidden = !momo;
     const badge = $('#give-momo-badge');
     if (badge) badge.textContent = payCount ? 'Additional giving details' : 'Mobile money / partnership';
-    if (momo) configureGivingCopy($('#give-momo-copy'), momo, 'giving instructions', 'Copy instructions');
   }
   const noteEl = $('#pay-note');
   if (noteEl) {

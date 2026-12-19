@@ -90,8 +90,10 @@ test('circular display mask is allowed only for blank corners on a square seal',
 
 
 test('support section preserves administrator-controlled giving hooks and uses the existing enquiry form', () => {
-  for (const id of ['give','give-heading','give-info-text','give-link-btn','give-link-label','give-options','give-methods-link','give-status','pay-grid','pay-note','give-momo-box','give-momo-text','give-momo-badge','give-momo-copy','give-options-intro','give-recipient-reminder','give-help-link','connect-form'])
+  for (const id of ['give','give-heading','give-info-text','give-link-btn','give-link-label','give-options','give-methods-link','give-status','pay-grid','pay-note','give-momo-box','give-momo-text','give-momo-badge','give-options-intro','give-recipient-reminder','give-help-link','connect-form'])
     assert.ok(ids.includes(id), id);
+  assert.ok(!ids.includes('give-momo-copy'));
+  assert.doesNotMatch(script,/configureGivingCopy/);
   assert.match(home, /data-support-inquiry="partnership"/);
   assert.match(home, /data-support-inquiry="volunteer"/);
   assert.match(script, /renderGivingOptions\(s\.giving\)/);
@@ -116,7 +118,6 @@ test('giving actions reflect configured payment options and never fabricate chec
     renderPayMethods: methods => Array.isArray(methods) ? methods.length : 0,
     safeHref: value => typeof value === 'string' && !value.startsWith('javascript:') ? value : '',
     givingWebUrl: value => /^https?:\/\//i.test(value) ? new URL(value) : null,
-    configureGivingCopy() {},
     URL, location: { href: 'https://pai.test/' },
     document: { getElementById: id => id === 'give' || id === 'give-options' ? element(id) : null },
     config: {},
