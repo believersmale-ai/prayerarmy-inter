@@ -1,4 +1,0 @@
-<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
-    <restriction android:key="gate_device_token" android:title="@string/gate_device_token_title"
-        android:description="@string/gate_device_token_description" android:restrictionType="string"/>
-</restrictions>

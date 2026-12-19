@@ -2427,6 +2427,7 @@ export function createChurchManagement(store, staff) {
       "009_church_member_checkin.sql",
       ...(gateEnabled() ? ["016_church_gate.sql"] : []),
       "017_church_gate_managed.sql",
+      "018_church_gate_enrollment.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),

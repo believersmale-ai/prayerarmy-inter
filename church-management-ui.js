@@ -606,12 +606,13 @@
   }
   async function sessions() {
     $("#page-content").innerHTML =
-      `<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
+      `${managedTabletPanel()}<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
     $("#session-state-filter").onchange = () => {
       state.sessions.state = $("#session-state-filter").value;
       state.sessions.page = 1;
       sessionRows().catch((e) => status(e.message));
     };
+    bindManagedTablets($("#managed-device-panel"));
     await sessionRows();
   }
   async function sessionRows() {
@@ -899,6 +900,76 @@
       delete panel.dataset.loading;
     }
   }
+  function managedTabletPanel() {
+    if (!can("security")) return "";
+    return `<details id="managed-device-panel" class="gate-arrivals-panel">
+      <summary><strong>Pending devices</strong><span id="managed-pending-count"></span></summary>
+      <div class="gate-arrivals-body">
+        <p class="muted">Open the entrance app on a church-owned tablet, then match the reference shown on that tablet here. Approve only a device you recognize.</p>
+        <div class="actions"><button class="button" type="button" id="managed-refresh-devices">Refresh device requests</button></div>
+        <p id="managed-enrollment-result" role="status"></p>
+        <div id="managed-pending-list"></div>
+        <h3>Authorized tablets</h3><div id="managed-device-list"></div>
+      </div></details>`;
+  }
+  function bindManagedTablets(panel) {
+    if (!panel) return;
+    const message = $("#managed-enrollment-result", panel);
+    const pending = $("#managed-pending-list", panel);
+    const count = $("#managed-pending-count", panel);
+    const devices = $("#managed-device-list", panel);
+    let timer, loading = false, saving = false;
+    const visible = () => panel.isConnected && panel.open && !panel.closest("details:not([open])");
+    const refresh = async () => {
+      if (loading || saving || !panel.isConnected) return;
+      loading = true;
+      try {
+        const data = await api("/gate-managed-enrollments");
+        if (!panel.isConnected) return;
+        count.textContent = data.pending.length === 1 ? "1 waiting" : data.pending.length + " waiting";
+        if (!visible()) return;
+        pending.innerHTML = data.pending.length ? data.pending.map(row => `<div class="actions"><strong>Reference ${esc(row.reference)}</strong><span>Requested ${esc(dateTime(row.requested_at))}</span><button type="button" class="small primary" data-gate-request="${esc(row.id)}" data-gate-decision="approve" data-gate-reference="${esc(row.reference)}">Approve</button><button type="button" class="small danger" data-gate-request="${esc(row.id)}" data-gate-decision="decline" data-gate-reference="${esc(row.reference)}">Decline</button></div>`).join("") : "<p>No tablets are waiting for approval.</p>";
+        for (const button of pending.querySelectorAll("[data-gate-request]")) button.onclick = async () => {
+          const { gateRequest, gateDecision, gateReference } = button.dataset;
+          if (!confirm((gateDecision === "approve" ? "Approve the church tablet with reference " : "Decline the request with reference ") + gateReference + "?")) return;
+          saving = true;
+          button.disabled = true;
+          try {
+            await api("/gate-managed-enrollments/" + encodeURIComponent(gateRequest), { method: "PUT", body: { decision: gateDecision } });
+            if (visible()) message.textContent = gateDecision === "approve" ? "Request approved. The tablet will activate automatically." : "Request declined.";
+          } catch (error) { if (visible()) message.textContent = error.message; }
+          finally { saving = false; button.disabled = false; refresh(); }
+        };
+        const info = await api("/gate-managed-devices");
+        if (!visible()) return;
+        devices.innerHTML = info.devices.length ? info.devices.map(d => {
+          const active = !d.revoked_at && Date.parse(d.expires_at) > Date.now();
+          return `<div class="actions"><span>${esc(d.label)} · ${active ? "Authorized until " + esc(dateTime(d.expires_at)) : d.revoked_at ? "Revoked" : "Expired"}</span>${active ? `<button type="button" class="small danger" data-managed-revoke="${esc(d.id)}">Revoke tablet</button>` : ""}</div>`;
+        }).join("") : "<p>No dedicated tablets have activated yet.</p>";
+        for (const button of devices.querySelectorAll("[data-managed-revoke]")) button.onclick = async () => {
+          if (!confirm("Revoke this tablet? It will no longer receive service status or accept arrivals.")) return;
+          saving = true;
+          button.disabled = true;
+          try { await api("/gate-managed-devices/" + encodeURIComponent(button.dataset.managedRevoke), { method: "DELETE" }); }
+          catch (error) { if (visible()) message.textContent = error.message; }
+          finally { saving = false; button.disabled = false; refresh(); }
+        };
+      } catch (error) {
+        if (visible()) message.textContent = error.message;
+      } finally { loading = false; }
+    };
+    $("#managed-refresh-devices", panel).onclick = refresh;
+    panel.addEventListener("toggle", () => {
+      clearInterval(timer);
+      if (!panel.open) return;
+      refresh();
+      timer = setInterval(() => {
+        if (!panel.isConnected || !panel.open) clearInterval(timer);
+        else if (visible()) refresh();
+      }, 8000);
+    });
+    refresh();
+  }
   function managedGatePanel(session) {
     if (!can("attendance_manage") || session.gate_managed_manage !== true) return "";
     return `<details id="managed-gate-panel" class="gate-arrivals-panel">
@@ -908,7 +979,7 @@
         <p id="managed-window-status" role="status">Open this panel to load check-in status.</p>
         <div id="managed-window-controls" class="actions"></div>
         <div id="managed-arrivals" aria-live="polite"></div>
-        ${can("security") ? '<details id="managed-device-panel"><summary>Manage dedicated tablets</summary><p class="muted">Authorize only church-owned devices. Enter the issued secret in your device management console, not on the tablet.</p><form id="managed-device-form" class="actions"><label>Tablet name <input name="label" maxlength="80" minlength="2" required></label><button class="button" type="submit">Authorize tablet</button></form><div id="managed-device-secret" role="status"></div><div id="managed-device-list"></div></details>' : ""}
+        ${managedTabletPanel()}
       </div></details>`;
   }
   function bindManagedGate(session) {
@@ -918,13 +989,7 @@
     const message = $("#managed-window-status", panel);
     const controls = $("#managed-window-controls", panel);
     const data = $("#managed-arrivals", panel);
-    const tabletPanel = $("#managed-device-panel", panel);
     const isCurrent = () => panel.isConnected && panel.open && state.session?.id === session.id;
-    let secretTimer;
-    const clearSecret = () => {
-      clearTimeout(secretTimer);
-      $("#managed-device-secret", panel)?.replaceChildren();
-    };
     const loadWindow = async () => {
       const info = await api(base + "/gate-managed-window");
       if (!isCurrent()) return;
@@ -960,63 +1025,15 @@
         $("#managed-refresh", data).onclick = () => loadRows(page);
       } catch (error) { if (isCurrent()) data.textContent = error.message; }
     };
-    const loadDevices = async () => {
-      const target = $("#managed-device-list", panel);
-      if (!tabletPanel?.open || !isCurrent()) return;
-      try {
-        const { devices } = await api("/gate-managed-devices");
-        if (!tabletPanel.open || !isCurrent()) return;
-        target.innerHTML = devices.length ? devices.map(d => {
-          const active = !d.revoked_at && Date.parse(d.expires_at) > Date.now();
-          return `<div class="actions"><span>${esc(d.label)} · ${active ? "Authorized until " + esc(dateTime(d.expires_at)) : d.revoked_at ? "Revoked" : "Expired"}</span>${active ? `<button type="button" class="small danger" data-managed-revoke="${esc(d.id)}">Revoke tablet</button>` : ""}</div>`;
-        }).join("") : "<p>No dedicated tablets have been authorized.</p>";
-        for (const button of target.querySelectorAll("[data-managed-revoke]")) button.onclick = async () => {
-          if (!confirm("Revoke this tablet? It will no longer receive service status or accept arrivals.")) return;
-          button.disabled = true;
-          try {
-            await api("/gate-managed-devices/" + encodeURIComponent(button.dataset.managedRevoke), { method: "DELETE" });
-            await loadDevices();
-          } catch (error) { status(error.message); button.disabled = false; }
-        };
-      } catch (error) { if (isCurrent()) target.textContent = error.message; }
-    };
-    if (tabletPanel) {
-      tabletPanel.addEventListener("toggle", () => tabletPanel.open ? loadDevices() : clearSecret());
-      const form = $("#managed-device-form", panel);
-      form.onsubmit = async (event) => {
-        event.preventDefault();
-        if (!confirm("Authorize one dedicated tablet? Give its secret only to your device administrator.")) return;
-        const submit = form.querySelector("button");
-        submit.disabled = true;
-        clearSecret();
-        const secret = $("#managed-device-secret", panel);
-        try {
-          const label = new FormData(form).get("label");
-          const result = await api("/gate-managed-devices", { method: "POST", body: { label } });
-          if (!isCurrent() || !tabletPanel.open) return;
-          const note = document.createElement("p");
-          note.textContent = "This secret is shown once. Set managed app property gate_device_token to this value. Do not forward it or type it into the tablet.";
-          const code = document.createElement("code");
-          code.style.overflowWrap = "anywhere";
-          code.textContent = result.device_token;
-          secret.append(note, code);
-          secretTimer = setTimeout(clearSecret, 120000);
-          form.reset();
-          await loadDevices();
-        } catch (error) { if (isCurrent()) secret.textContent = error.message; }
-        finally { submit.disabled = false; }
-      };
-    }
+    bindManagedTablets($("#managed-device-panel", panel));
     panel.addEventListener("toggle", () => {
       if (panel.open) {
         loadWindow().catch(error => { if (isCurrent()) message.textContent = error.message; });
         loadRows();
-        loadDevices();
       } else {
         controls.replaceChildren();
         data.replaceChildren();
-        clearSecret();
-        $("#managed-device-list", panel)?.replaceChildren();
+
       }
     });
   }

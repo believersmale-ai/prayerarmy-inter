@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${sdk:?Set ANDROID_HOME for SDK 35.}"
 tools="$sdk/build-tools/35.0.0"; platform="$sdk/platforms/android-35/android.jar"
-version=${GATE_VERSION_CODE:-3}
+version=${GATE_VERSION_CODE:-4}
 [[ "$version" =~ ^[1-9][0-9]{0,9}$ ]] && (( version <= 2100000000 )) || { echo "Invalid version code."; exit 1; }
 mode=${GATE_BUILD:-internal}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/prayer-army-gate.XXXXXX")
@@ -12,12 +12,10 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/classes" "$tmp/dex"
 verify_only=false
 local_fixture=false
-fixture_credential=""
 case "$mode" in
   internal|internal-usb)
     package=org.prayerarmy.gate.internal; origin=http://10.0.2.2:38745; internal=true; local_fixture=true
     if [ "$mode" = internal-usb ]; then package=org.prayerarmy.gate.internal.usb; origin=http://127.0.0.1:38745; fi
-    fixture_credential=$(printf '%043d' 0 | tr '0' 'b')
     sed 's/android:usesCleartextTraffic="false"/android:usesCleartextTraffic="true"/;s/@string\/app_name/Prayer Army Check-in (Test)/' AndroidManifest.xml > "$tmp/AndroidManifest.xml"
     keytool -genkeypair -noprompt -keystore "$tmp/test.jks" -storepass android -keypass android -alias internal -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Prayer Army Gate Local Test' >/dev/null 2>&1
     signer=( --ks "$tmp/test.jks" --ks-key-alias internal --ks-pass pass:android --key-pass pass:android )
@@ -49,7 +47,6 @@ package org.prayerarmy.gate;
 final class BuildConfig {
     static final boolean INTERNAL = $internal;
     static final boolean LOCAL_FIXTURE = $local_fixture;
-    static final String FIXTURE_CREDENTIAL = "$fixture_credential";
     static final String ORIGIN = "$origin";
 }
 JAVA
@@ -70,7 +67,6 @@ if $verify_only; then
     "$tools/aapt" dump xmltree "$tmp/aligned.apk" AndroidManifest.xml > "$tmp/xml"
     grep -E 'usesCleartextTraffic.*0x0$' "$tmp/xml"
     grep -E 'allowBackup.*0x0$' "$tmp/xml"
-    grep -F 'android.content.APP_RESTRICTIONS' "$tmp/xml"
     echo "Unsigned release compile and Android manifest verified. No release artifact retained."
     exit 0
 fi

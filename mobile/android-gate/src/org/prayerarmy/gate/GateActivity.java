@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.RestrictionsManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -31,6 +30,7 @@ import org.json.JSONObject;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -43,10 +43,12 @@ public final class GateActivity extends Activity {
     private LocalVault vault;
     private final ExecutorService pollIo = Executors.newSingleThreadExecutor();
     private GateWindow active;
+    private JSONObject enrollment;
     private String configuredCredential;
-    private String rejectedCredential;
-    private String deviceNote="";
-    private static final String VAULT_SLOT="managed_pending";
+    private long enrollmentBackoff=5000;
+    private boolean submitted;
+    private static final String VAULT_SLOT="enrolled_pending";
+    private static final String ENROLLMENT_SLOT="enrollment";
     private GateWindow formWindow;
     private boolean foreground;
     private boolean unavailable;
@@ -108,8 +110,19 @@ public final class GateActivity extends Activity {
 
     private void loadState() {
         try {
-            // Remove legacy credential / request storage from any earlier local build.
-            vault.delete("device","pending","window_pending");
+            // Remove local state from superseded prototypes (never shipped).
+            vault.delete("device","pending","window_pending","managed_pending");
+            String installed=vault.read(ENROLLMENT_SLOT);
+            if (installed==null) {
+                byte[] bytes=new byte[32]; new SecureRandom().nextBytes(bytes);
+                String proof=android.util.Base64.encodeToString(bytes,
+                    android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP|android.util.Base64.NO_PADDING);
+                enrollment=new JSONObject().put("proof",proof);
+                vault.write(ENROLLMENT_SLOT,enrollment.toString());
+            } else enrollment=new JSONObject(installed);
+            if (!validSecret(enrollment.optString("proof",""))) throw new IllegalStateException("Invalid installation identity");
+            configuredCredential=secretOrNull(enrollment.optString("device_token",""));
+            submitted=!enrollment.optString("status","").isEmpty();
             String saved=vault.read(VAULT_SLOT);
             pending=saved==null?null:new JSONObject(saved);
             if (pending!=null) {
@@ -137,14 +150,121 @@ public final class GateActivity extends Activity {
         if (foreground && open && !storageLocked) ui.postDelayed(poll,wait);
     }
 
-    private String managedCredential() {
-        if (BuildConfig.LOCAL_FIXTURE) return BuildConfig.FIXTURE_CREDENTIAL;
+    private static boolean validSecret(String candidate) {
+        return candidate!=null && candidate.matches("[A-Za-z0-9_-]{43}");
+    }
+    private static String secretOrNull(String candidate) {
+        return validSecret(candidate)?candidate:null;
+    }
+
+    private void storeEnrollment(JSONObject result) throws Exception {
+        String status=result.getString("status");
+        String ref=result.getString("reference");
+        if (!ref.matches("[A-Za-z0-9-]{3,20}")) throw new IllegalStateException("Invalid request reference");
+        if (!("pending".equals(status)||"approved".equals(status)||"declined".equals(status)
+                ||"expired".equals(status)||"revoked".equals(status)))
+            throw new IllegalStateException("Invalid enrollment status");
+        JSONObject next=new JSONObject().put("proof",enrollment.getString("proof")).put("status",status).put("reference",ref);
+        String token=null;
+        if ("approved".equals(status)) {
+            token=secretOrNull(result.optString("device_token",""));
+            if (token==null) throw new IllegalStateException("Invalid device credential");
+            next.put("device_token",token);
+        }
+        vault.write(ENROLLMENT_SLOT,next.toString());
+        enrollment=next;
+        submitted=true;
+        configuredCredential=token;
+    }
+
+    private void forgetRevokedCredential() {
+        active=null;
+        currentSince=0;
         try {
-            RestrictionsManager manager=(RestrictionsManager)getSystemService(Context.RESTRICTIONS_SERVICE);
-            Bundle policy=manager==null?null:manager.getApplicationRestrictions();
-            String value=policy==null?null:policy.getString("gate_device_token");
-            return value!=null && value.matches("[A-Za-z0-9_-]{43}") ? value : null;
-        } catch(RuntimeException e) {return null;}
+            JSONObject next=new JSONObject().put("proof",enrollment.getString("proof"))
+                .put("reference",enrollment.optString("reference","")).put("status","revoked");
+            vault.write(ENROLLMENT_SLOT,next.toString());
+            enrollment=next;
+            if (pending!=null) {
+                if (!busy) clearPending();
+                notice="A previous check-in wasn't confirmed. Ask the usher to verify it.";
+            }
+            configuredCredential=null;
+        } catch (Exception e) { locked(); return; }
+        if (!busy&&foreground) enrollmentScreen("");
+    }
+
+    private boolean terminal() {
+        String status=enrollment.optString("status","");
+        return "declined".equals(status)||"expired".equals(status)||"revoked".equals(status);
+    }
+
+    private void enrollmentScreen(String help) {
+        String status=enrollment.optString("status","");
+        String reference=enrollment.optString("reference","");
+        if ("declined".equals(status)) help="This device request was declined. Contact the church administrator.";
+        else if ("expired".equals(status)) help="This device request expired. Contact the church administrator.";
+        else if ("revoked".equals(status)) help="This device is no longer authorized. Contact the church administrator.";
+        else if (help.isEmpty()) help=submitted
+            ? "Waiting for a Site Admin to approve this device. This screen updates automatically."
+            : "Requesting access to church attendance…";
+        final String summary=help+(reference.isEmpty()?"":"\n\nDevice request: "+reference);
+        if (!"waiting".equals(screen)||!summary.equals(idleMessage)) idle(summary);
+    }
+
+    private void enroll() {
+        if (terminal()) {enrollmentScreen("");return;}
+        enrollmentScreen("");
+        if (pollInFlight) {schedule(1000);return;}
+        pollInFlight=true;
+        final int epoch=foregroundEpoch;
+        final String proof=enrollment.optString("proof","");
+        final boolean statusOnly=submitted;
+        pollIo.execute(()-> {
+            JSONObject reply=null;
+            String problem="";
+            try {
+                JSONObject status=statusOnly ? Transport.request("GET",BASE+"/enrollment",proof,null)
+                    : Transport.request("POST",BASE+"/enroll",proof,new JSONObject().put("label","Entrance tablet"));
+                if ("approved".equals(status.optString("status",""))) {
+                    reply=Transport.request("POST",BASE+"/enrollment/claim",proof,new JSONObject());
+                    if (!status.getString("reference").equals(reply.getString("reference"))) {
+                        reply=null;
+                        throw new IllegalStateException("Approval reference changed");
+                    }
+                } else reply=status;
+            } catch (Transport.Rejected e) {
+                problem=e.status==429
+                    ? "The approval service is busy. This device will retry automatically."
+                    : "The approval service is unavailable. Check the connection or contact the church administrator.";
+            } catch (Exception e) {
+                problem="Can’t reach the approval service. Check the internet connection.";
+            }
+            final JSONObject result=reply;
+            final String reason=problem;
+            ui.post(()->{
+                pollInFlight=false;
+                if (!open || storageLocked) return;
+                if (result!=null) {
+                    try {
+                        storeEnrollment(result);
+                        enrollmentBackoff=5000;
+                    } catch (Exception e) {locked();return;}
+                    if (!foreground||epoch!=foregroundEpoch) {schedule(0);return;}
+                    if (configuredCredential!=null) {
+                        idle("Checking whether attendance is open…"); schedule(0);
+                    } else {
+                        enrollmentScreen("");
+                        if (!terminal()) schedule(5000);
+                    }
+                    return;
+                }
+                if (!foreground||epoch!=foregroundEpoch) {schedule(0);return;}
+                enrollmentScreen(reason);
+                enrollmentBackoff=Math.min(120000,enrollmentBackoff*2);
+                schedule(enrollmentBackoff);
+            });
+        });
     }
 
     private static String deviceMark(String credential) throws Exception {
@@ -165,30 +285,8 @@ public final class GateActivity extends Activity {
                 renderReady();
             } catch(Exception e){locked();return;}
         }
-        final String supplied=managedCredential();
-        boolean changed=!java.util.Objects.equals(configuredCredential,supplied);
-        if (changed) {
-            configuredCredential=supplied;
-            rejectedCredential=null;
-            active=null; currentSince=0;
-            if (!busy && ("form".equals(screen)||"choose".equals(screen))) {
-                hideKeyboard();
-                notice="The device configuration changed. Start a fresh check-in.";
-            }
-        }
-        if (supplied==null || supplied.equals(rejectedCredential)) {
-            active=null; currentSince=0;
-            deviceNote=supplied==null
-                ? "This tablet hasn’t been configured for church attendance. Ask the administrator to set up this device."
-                : "This tablet is no longer authorized. Ask the administrator to refresh its access.";
-            if (!busy && (!"waiting".equals(screen)||!deviceNote.equals(idleMessage))) {
-                hideKeyboard(); idle(deviceNote);
-            }
-            schedule(5000);
-            return;
-        }
-        if (changed && !busy) idle("Checking whether attendance is open…");
-        deviceNote="";
+        final String supplied=configuredCredential;
+        if (supplied==null) {enroll();return;}
         if (pollInFlight) { schedule(1000); return; }
         pollInFlight=true;
         final int epoch=foregroundEpoch;
@@ -208,8 +306,8 @@ public final class GateActivity extends Activity {
             ui.post(()->{
                 pollInFlight=false;
                 if (!open || !foreground || storageLocked) return;
-                if (epoch!=foregroundEpoch || !supplied.equals(managedCredential())) {schedule(0);return;}
-                if (disallowed) {rejectedCredential=supplied;schedule(0);return;}
+                if (epoch!=foregroundEpoch || !supplied.equals(configuredCredential)) {schedule(0);return;}
+                if (disallowed) {forgetRevokedCredential();return;}
                 applyStatus(window,networkFailed);
                 schedule(5000);
             });
@@ -218,7 +316,6 @@ public final class GateActivity extends Activity {
 
     private boolean fresh() {
         return foreground && active!=null && configuredCredential!=null
-            && !configuredCredential.equals(rejectedCredential) && configuredCredential.equals(managedCredential())
             && !unavailable && SystemClock.elapsedRealtime()-currentSince<=15000;
     }
 
@@ -372,7 +469,6 @@ public final class GateActivity extends Activity {
 
     private String idleMessage="";
     private void idle(String status) {
-        if (status.isEmpty() && !deviceNote.isEmpty()) status=deviceNote;
         idleMessage=status;
         layout("waiting");
         heading("Welcome to Prayer Army");
@@ -522,12 +618,15 @@ public final class GateActivity extends Activity {
                         clearPending();
                         if ("expired".equals(next)) {
                             active=null;
-                            if (e.status==401 && credential.equals(configuredCredential)) rejectedCredential=credential;
                             notice=e.status==401
                                 ? "Device access ended. This entry wasn't confirmed. Ask the usher to check the register."
                                 : "The service changed or closed. This entry wasn't confirmed. Ask the usher to check the register.";
-                            if (foreground) idle("");
-                            schedule(0);
+                            if (e.status==401 && credential.equals(configuredCredential)) {
+                                forgetRevokedCredential();
+                            } else {
+                                if (foreground) idle("");
+                                schedule(0);
+                            }
                         } else if (foreground && fresh() && submitted.equals(active)) {
                             formWindow=submitted;
                             form(true);
@@ -569,8 +668,8 @@ public final class GateActivity extends Activity {
         button("Reset this device",false,()->new AlertDialog.Builder(this)
             .setMessage("This clears any unconfirmed local entry. Check the attendance register first.")
             .setNegativeButton("Cancel",null).setPositiveButton("Reset device",(d,w)->{
-                try {clearPending(); storageLocked=false; active=null; idle("Checking whether attendance is open…"); schedule(0);}
-                catch(Exception e){message("Reset failed. Ask staff to clear this app’s data from Android settings.");}
+                try {clearPending(); storageLocked=false; active=null; loadState(); schedule(0);}
+                catch(Exception e){message("Reset failed. Ask the administrator for help.");}
             }).show());
         mount();
     }

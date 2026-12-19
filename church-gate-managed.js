@@ -1,3 +1,4 @@
+import { registerGateEnrollment } from "./church-gate-enrollment.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { check, clean, hash, hmac, object, route } from "./node-common.js";
 import { parseGateArrival, normalizedName } from "./church-gate.js";
@@ -25,6 +26,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
   const { one, query, config, rate } = store;
   const gateStaff = [noCache, permit("attendance_manage"), named];
   const provisioning = [noCache, permit("security"), named];
+  registerGateEnrollment(store, { gate, admin, provisioning, idOf, audit, transaction, view, noCache, tls, managedGateEnabled });
   const getDevice = (digest, connection, lock = false) => one(
     "SELECT id FROM church_gate_managed_devices WHERE token_digest=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()" + (lock ? " FOR UPDATE" : ""),
     [digest], connection,
