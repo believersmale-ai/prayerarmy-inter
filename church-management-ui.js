@@ -606,7 +606,7 @@
   }
   async function sessions() {
     $("#page-content").innerHTML =
-      `${managedTabletPanel()}${gateDisplayPanel()}<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
+      `${managedTabletPanel()}${gateDisplayPanel()}${attendanceSummaryPanel()}<article class="card"><div class="toolbar"><h3>Service sessions</h3><select id="session-state-filter" aria-label="Session state"><option value="">All sessions</option>${["open", "scheduled", "closed", "cancelled"].map((v) => `<option value="${v}" ${state.sessions.state === v ? "selected" : ""}>${labels[v]}</option>`).join("")}</select><p class="muted">Open a session to prepare its attendance roster.</p></div><div id="sessions-table"></div></article>`;
     $("#session-state-filter").onchange = () => {
       state.sessions.state = $("#session-state-filter").value;
       state.sessions.page = 1;
@@ -614,6 +614,7 @@
     };
     bindManagedTablets($("#managed-device-panel"));
     bindGateDisplay($("#gate-display-settings"));
+    bindAttendanceSummary($("#attendance-summary-settings"));
     await sessionRows();
   }
   async function sessionRows() {
@@ -970,6 +971,54 @@
       }, 8000);
     });
     refresh();
+  }
+  function attendanceSummaryPanel() {
+    if (!can("security")) return "";
+    return `<details id="attendance-summary-settings" class="gate-arrivals-panel">
+      <summary><strong>Attendance email summaries</strong><span>Counts only after an official close</span></summary>
+      <div class="gate-arrivals-body">
+        <p class="muted">From <strong>info@prayerarmyinternational.com</strong><br>To <strong>prayerarmyinternational@gmail.com</strong></p>
+        <p class="muted">One branded PDF per service. It excludes names and contact details and keeps verified roster marks separate from self-reported gate arrivals.</p>
+        <p id="attendance-summary-status" role="status" aria-live="polite"></p>
+        <div id="attendance-summary-actions" class="actions"></div>
+      </div></details>`;
+  }
+  function bindAttendanceSummary(panel) {
+    if (!panel) return;
+    const statusLine = $("#attendance-summary-status", panel), actions = $("#attendance-summary-actions", panel);
+    let loading = false;
+    const refresh = async () => {
+      if (loading || !panel.open) return;
+      loading = true;
+      actions.replaceChildren();
+      statusLine.textContent = "Checking summary-mail settings…";
+      try {
+        const info = await api("/attendance-summary-mail");
+        if (!panel.open || !panel.isConnected) return;
+        const stats = info.statuses || {};
+        statusLine.textContent = !info.ready ? "Off. The verified sender, fixed recipient and SMTP settings must be configured on the host." :
+          (info.enabled ? "On." : "Off.") + " Pending: " + Number(stats.pending || 0) + " · Accepted by mail provider: " + Number(stats.sent || 0) +
+          " · Failed: " + Number(stats.failed || 0) + " · Uncertain: " + Number(stats.uncertain || 0) + ".";
+        if (!info.ready && !info.configured_enabled) return;
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "button";
+        toggle.textContent = info.configured_enabled ? "Turn off summaries" : "Enable counts-only summaries";
+        toggle.onclick = async () => {
+          const choice = info.configured_enabled ? "Turn off summaries and cancel queued reports? Already-transmitting mail cannot be recalled."
+            : "Send one automated counts-only summary for future official service closes to prayerarmyinternational@gmail.com?";
+          if (!confirm(choice)) return;
+          toggle.disabled = true;
+          try {
+            await api("/attendance-summary-mail", { method: "PUT", body: { enabled: !info.configured_enabled } });
+            await refresh();
+          } catch (error) { statusLine.textContent = error.message; toggle.disabled = false; }
+        };
+        actions.append(toggle);
+      } catch (error) { statusLine.textContent = error.message; }
+      finally { loading = false; }
+    };
+    panel.addEventListener("toggle", () => { if (panel.open) refresh(); });
   }
   function gateDisplayPanel() {
     if (!can("security")) return "";
