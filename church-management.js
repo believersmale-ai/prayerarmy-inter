@@ -854,7 +854,7 @@ export function createChurchManagement(store, staff) {
     }),
   );
   const sessionView = async (id, c) => {
-    const row = await one("SELECT s.*,COALESCE(k.kind,'other') AS kind FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id WHERE s.id=?", [id], c);
+    const row = await one("SELECT s.*,COALESCE(k.kind,'other') AS kind,IF(g.session_id IS NULL,0,1) AS auto_checkin FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id LEFT JOIN church_gate_schedules g ON g.session_id=s.id WHERE s.id=?", [id], c);
     check(row, 404, "Service session not found");
     return view(row);
   };
@@ -886,6 +886,32 @@ export function createChurchManagement(store, staff) {
   const saveSessionKind = (id, kind, c) => query(
     "INSERT INTO church_session_kinds(session_id,kind) VALUES (?,?) ON DUPLICATE KEY UPDATE kind=VALUES(kind)", [id, kind], c,
   );
+  const requestedAutoGate = (req) => {
+    const body=object(req.body);
+    if(!Object.hasOwn(body,"auto_checkin"))return null;
+    check(typeof body.auto_checkin==="boolean",400,"Choose whether entrance check-in is automatic");
+    if(!body.auto_checkin)return false;
+    check(req.staff?.via==="account",403,"Sign in with a named staff account to schedule entrance check-in");
+    return true;
+  };
+  const saveAutoGate = async (id, enabled, c) => {
+    const lock=await one("SELECT singleton FROM church_gate_managed_window WHERE singleton=1 FOR UPDATE",[],c);
+    check(lock,503,"Entrance check-in is temporarily unavailable");
+    if(!enabled){
+      await query("DELETE FROM church_gate_schedules WHERE session_id=?",[id],c);
+      return;
+    }
+    const duration=await one("SELECT TIMESTAMPDIFF(SECOND,starts_at,ends_at) AS seconds FROM church_sessions WHERE id=?",[id],c);
+    check(duration?.seconds<=43200,400,"Automatic entrance check-in supports sessions up to 12 hours");
+    const overlap=await one(`SELECT a.session_id FROM church_gate_schedules a
+      JOIN church_sessions other ON other.id=a.session_id
+      JOIN church_sessions here ON here.id=?
+      WHERE a.session_id<>here.id AND other.state IN ('scheduled','open')
+        AND other.ends_at>UTC_TIMESTAMP()
+        AND other.starts_at<here.ends_at AND other.ends_at>here.starts_at LIMIT 1`,[id],c);
+    check(!overlap,409,"Another scheduled entrance check-in overlaps these times. Adjust one of the sessions.");
+    await query("INSERT IGNORE INTO church_gate_schedules(session_id) VALUES (?)",[id],c);
+  };
   const refreshRoster = (id, c) =>
     query(
       "INSERT IGNORE INTO church_roster(session_id,member_id,added_at) SELECT ?,id,UTC_TIMESTAMP() FROM church_members WHERE archived_at IS NULL AND membership_status<>'inactive'",
@@ -947,6 +973,7 @@ export function createChurchManagement(store, staff) {
       const id = randomUUID(),
         data = sessionData(object(req.body));
       const kind = sessionKind(req.body);
+      const auto = requestedAutoGate(req);
       await transaction(async (c) => {
         await query(
           "INSERT INTO church_sessions(id,title,location,starts_at,ends_at,created_at,updated_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
@@ -954,7 +981,8 @@ export function createChurchManagement(store, staff) {
           c,
         );
         if (kind !== null) await saveSessionKind(id, kind, c);
-        await audit(req, "session", id, "session.create", [...Object.keys(data), ...(kind === null ? [] : ["kind"])], c);
+        if (auto !== null) await saveAutoGate(id,auto,c);
+        await audit(req, "session", id, "session.create", [...Object.keys(data), ...(kind === null ? [] : ["kind"]),...(auto===null?[]:["auto_checkin"])], c);
       });
       res.status(201).json({ session: await sessionView(id) });
     }),
@@ -982,6 +1010,7 @@ export function createChurchManagement(store, staff) {
         expected = revision(object(req.body)),
         data = sessionData(object(req.body));
       const kind = sessionKind(req.body);
+      const auto = requestedAutoGate(req);
       const guests = req.body.guest_count ?? 0;
       check(
         Number.isInteger(guests) && guests >= 0 && guests <= 100000,
@@ -1020,12 +1049,14 @@ export function createChurchManagement(store, staff) {
             c,
           );
         if (kind !== null) await saveSessionKind(id, kind, c);
+        if(auto!==null||(await one("SELECT session_id FROM church_gate_schedules WHERE session_id=?",[id],c)))
+          await saveAutoGate(id,auto!==false,c);
         await audit(
           req,
           "session",
           id,
           "session.update",
-          [...Object.keys(data), "guest_count", ...(kind === null ? [] : ["kind"])],
+          [...Object.keys(data), "guest_count", ...(kind === null ? [] : ["kind"]),...(auto===null?[]:["auto_checkin"])],
           c,
         );
       });
@@ -1070,6 +1101,8 @@ export function createChurchManagement(store, staff) {
         );
         if (state !== "open")
           await query("UPDATE church_gate_managed_window SET session_id=NULL,window_id=NULL,ends_at=NULL WHERE singleton=1 AND session_id=?", [id], c);
+        if(state==="closed"||state==="cancelled")
+          await query("DELETE FROM church_gate_schedules WHERE session_id=?",[id],c);
         if (state !== "open" && gateEnabled())
           await query("UPDATE church_gate_devices SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP()),setup_digest=NULL,token_digest=NULL WHERE session_id=? AND revoked_at IS NULL", [id], c);
         await audit(req, "session", id, "session." + state, ["state"], c);
@@ -2123,7 +2156,7 @@ export function createChurchManagement(store, staff) {
     route(async (req, res) => {
       const { page, limit } = pageOf(req.query);
       const rows = await query(
-        `SELECT a.*,COALESCE(p.display_name,u.email,CASE WHEN a.actor_id IS NULL THEN 'Shared passkey' WHEN a.actor_id LIKE 'member:%' THEN 'Member self check-in' ELSE 'Former staff' END) AS actor_name,CASE WHEN m.id IS NOT NULL THEN CONCAT_WS(' ',m.first_name,m.last_name) ELSE COALESCE(h.name,s.title,g.name,vs.title) END AS record_name FROM church_activity a LEFT JOIN node_staff_profiles p ON p.user_id COLLATE utf8mb4_unicode_ci=a.actor_id LEFT JOIN admin_users u ON CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci=a.actor_id LEFT JOIN church_members m ON m.id=a.entity_id AND a.entity_type IN ('member','attendance') LEFT JOIN church_households h ON h.id=a.entity_id AND a.entity_type='household' LEFT JOIN church_sessions s ON s.id=a.entity_id AND a.entity_type='session' LEFT JOIN church_groups g ON g.id=a.entity_id AND a.entity_type='group' LEFT JOIN church_volunteer_shifts vs ON vs.id=a.entity_id AND a.entity_type='shift' ORDER BY a.id DESC LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+        `SELECT a.*,COALESCE(p.display_name,u.email,CASE WHEN a.actor_id IS NULL THEN 'Shared passkey' WHEN a.actor_id LIKE 'member:%' THEN 'Member self check-in' WHEN a.actor_id='system:gate_schedule' THEN 'Attendance schedule' ELSE 'Former staff' END) AS actor_name,CASE WHEN m.id IS NOT NULL THEN CONCAT_WS(' ',m.first_name,m.last_name) ELSE COALESCE(h.name,s.title,g.name,vs.title) END AS record_name FROM church_activity a LEFT JOIN node_staff_profiles p ON p.user_id COLLATE utf8mb4_unicode_ci=a.actor_id LEFT JOIN admin_users u ON CAST(u.id AS CHAR) COLLATE utf8mb4_unicode_ci=a.actor_id LEFT JOIN church_members m ON m.id=a.entity_id AND a.entity_type IN ('member','attendance') LEFT JOIN church_households h ON h.id=a.entity_id AND a.entity_type='household' LEFT JOIN church_sessions s ON s.id=a.entity_id AND a.entity_type='session' LEFT JOIN church_groups g ON g.id=a.entity_id AND a.entity_type='group' LEFT JOIN church_volunteer_shifts vs ON vs.id=a.entity_id AND a.entity_type='shift' ORDER BY a.id DESC LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
       );
       res.json({
         activity: rows.map((r) => ({
@@ -2442,6 +2475,7 @@ export function createChurchManagement(store, staff) {
       "018_church_gate_enrollment.sql",
       "019_church_gate_headcount.sql",
       "022_church_session_kind.sql",
+      "023_church_gate_schedule.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),

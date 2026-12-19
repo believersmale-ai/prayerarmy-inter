@@ -79,6 +79,38 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     "SELECT session_id,window_id,ends_at>UTC_TIMESTAMP() AS ongoing FROM church_gate_managed_window WHERE singleton=1 FOR UPDATE",
     [], c,
   );
+  const dueSchedules = `SELECT s.id FROM church_gate_schedules a
+    JOIN church_sessions s ON s.id=a.session_id
+    WHERE s.state IN ('scheduled','open') AND s.starts_at<=UTC_TIMESTAMP()
+      AND s.ends_at>UTC_TIMESTAMP()
+    ORDER BY s.starts_at,s.id LIMIT 2`;
+  // Approved device polls and the staff status view can activate a due schedule.
+  // Sharing the manual window's lock prevents double-activation and mixed services.
+  const currentWindow = async () => {
+    const live=await one(queryLive);
+    if(live||!managedGateEnabled())return live;
+    const due=await query(dueSchedules);
+    if(due.length!==1)return null;
+    let opened=null;
+    await transaction(async (c)=>{
+      const id=due[0].id;
+      const service=await lockSession(id,c);
+      if(!service||!["scheduled","open"].includes(service.state)||!Number(service.ongoing))return;
+      if(!await lockWindow(c))return;
+      const existing=await one(queryLive,[],c);
+      if(existing){opened=existing;return;}
+      const stillDue=await query(dueSchedules,[],c);
+      if(stillDue.length!==1||stillDue[0].id!==id)return;
+      if(service.state==="scheduled"){
+        await query("INSERT IGNORE INTO church_roster(session_id,member_id,added_at) SELECT ?,id,UTC_TIMESTAMP() FROM church_members WHERE archived_at IS NULL AND membership_status<>'inactive'",[id],c);
+        await query("UPDATE church_sessions SET state='open',opened_at=COALESCE(opened_at,UTC_TIMESTAMP()),version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?",[id],c);
+      }
+      await query("UPDATE church_gate_managed_window w JOIN church_sessions s ON s.id=? SET w.session_id=s.id,w.window_id=?,w.ends_at=s.ends_at WHERE w.singleton=1",[id,randomUUID()],c);
+      await audit({staff:{user_id:"system:gate_schedule"}},"session",id,"gate.scheduled_open",["state"],c);
+      opened=await one(queryLive,[],c);
+    });
+    return opened;
+  };
   const status = (id, live) => ({
     active: live?.session_id === id,
     occupied: Boolean(live && live.session_id !== id),
@@ -86,7 +118,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     ends_at: live?.session_id === id ? view(live).ends_at : null,
   });
   admin.get(windowRoute, ...gateStaff, route(async (req, res) => {
-    res.json(status(idOf(req.params.id), await one(queryLive)));
+    res.json(status(idOf(req.params.id), await currentWindow()));
   }));
   admin.put(windowRoute, ...gateStaff, route(async (req, res) => {
     const id = idOf(req.params.id), open = object(req.body).open;
@@ -107,8 +139,8 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
           [id, randomUUID()], c,
         );
       } else {
-        if (window.session_id !== id) return;
-        await query("UPDATE church_gate_managed_window SET session_id=NULL,window_id=NULL,ends_at=NULL WHERE singleton=1 AND session_id=?", [id], c);
+        await query("DELETE FROM church_gate_schedules WHERE session_id=?",[id],c);
+        if (window.session_id === id) await query("UPDATE church_gate_managed_window SET session_id=NULL,window_id=NULL,ends_at=NULL WHERE singleton=1 AND session_id=?", [id], c);
       }
       await audit(req, "session", id, open ? "gate.managed_open" : "gate.managed_close", [], c);
     });
@@ -153,7 +185,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     next();
   });
   gate.get("/current", noCache, deviceEntry("church_gate_managed_current", 360), route(async (_req, res) => {
-    const [live, display] = await Promise.all([one(queryLive), gateDisplay(config)]);
+    const [live, display] = await Promise.all([currentWindow(), gateDisplay(config)]);
     res.json({
       ...(live ? {
         active: true, session_id: live.session_id, window_id: live.window_id,
