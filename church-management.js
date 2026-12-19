@@ -856,7 +856,7 @@ export function createChurchManagement(store, staff) {
   const sessionView = async (id, c) => {
     const row = await one("SELECT s.*,COALESCE(k.kind,'other') AS kind,IF(g.session_id IS NULL,0,1) AS auto_checkin FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id LEFT JOIN church_gate_schedules g ON g.session_id=s.id WHERE s.id=?", [id], c);
     check(row, 404, "Service session not found");
-    return view(row);
+    return {...view(row),auto_checkin:Number(row.auto_checkin)===1};
   };
   const sessionData = (b) => {
     const data = {
@@ -960,10 +960,10 @@ export function createChurchManagement(store, staff) {
           .n,
       );
       const rows = await query(
-        `SELECT s.*,COALESCE(k.kind,'other') AS kind,COALESCE(a.present,0) present,COALESCE(a.late,0) late,COALESCE(r.roster_count,0) roster_count FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id LEFT JOIN (SELECT session_id,SUM(status='present') present,SUM(status='late') late FROM church_attendance GROUP BY session_id) a ON a.session_id=s.id LEFT JOIN (SELECT session_id,COUNT(*) roster_count FROM church_roster GROUP BY session_id) r ON r.session_id=s.id ${where} ORDER BY s.starts_at DESC,s.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+        `SELECT s.*,COALESCE(k.kind,'other') AS kind,IF(z.session_id IS NULL,0,1) AS auto_checkin,COALESCE(a.present,0) present,COALESCE(a.late,0) late,COALESCE(r.roster_count,0) roster_count FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id LEFT JOIN church_gate_schedules z ON z.session_id=s.id LEFT JOIN (SELECT session_id,SUM(status='present') present,SUM(status='late') late FROM church_attendance GROUP BY session_id) a ON a.session_id=s.id LEFT JOIN (SELECT session_id,COUNT(*) roster_count FROM church_roster GROUP BY session_id) r ON r.session_id=s.id ${where} ORDER BY s.starts_at DESC,s.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
         args,
       );
-      res.json({ sessions: rows.map(view), total, page, limit });
+      res.json({ sessions: rows.map(row=>({...view(row),auto_checkin:Number(row.auto_checkin)===1})), total, page, limit });
     }),
   );
   router.post(

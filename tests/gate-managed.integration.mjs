@@ -125,7 +125,7 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await privateRows(household.id, { cookie: roles.usher, expected: 403 });
   await window(household.id, false);
   const scheduled = await service("Scheduled entrance", {starts_at:time(20),ends_at:time(45),auto_checkin:true});
-  assert.equal(Number(scheduled.auto_checkin),1);
+  assert.equal(scheduled.auto_checkin,true);
   await church("/sessions",{method:"POST",body:{
     title:"Overlapping entrance",starts_at:time(25),ends_at:time(50),auto_checkin:true,
   },expected:409});
@@ -141,7 +141,7 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await submit({...input,session_id:scheduled.id,window_id:auto.window_id,request_id:randomUUID(),name:"Scheduled arrival"},kiosk);
   await window(scheduled.id,false);
   assert.equal((await current(kiosk)).data.active,false);
-  assert.equal(Number((await church(path(scheduled.id))).data.session.auto_checkin),0);
+  assert.equal((await church(path(scheduled.id))).data.session.auto_checkin,false);
   const ending=await service("Check in end time",{starts_at:time(-2),ends_at:time(5),auto_checkin:true});
   assert.equal((await current(kiosk)).data.session_id,ending.id);
   await db.execute("UPDATE church_sessions SET ends_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE id=?",[ending.id]);
