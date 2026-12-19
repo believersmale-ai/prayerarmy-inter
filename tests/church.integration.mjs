@@ -1,3 +1,4 @@
+import { runGateCheckinIntegration } from "./gate-checkin.integration.mjs";
 import { runMemberCheckinIntegration } from "./member-checkin.integration.mjs";
 import { runVolunteerIntegration } from "./volunteers.integration.mjs";
 import assert from "node:assert/strict";
@@ -42,6 +43,7 @@ async function start() {
       ADMIN_PASSKEY: "",
       PAI_DATA_DIR: "",
       PAI_PUBLIC_ACCOUNTS_ENABLED: "true",
+      PAI_CHURCH_GATE_ENABLED: "true",
       PAI_PUBLIC_REGISTRATION_ENABLED: "false",
       PAI_SMTP_HOST: "",
     },
@@ -65,7 +67,7 @@ async function start() {
 }
 const call = async (
   path,
-  { method = "GET", body, cookie = "", expected, origin = base } = {},
+  { method = "GET", body, cookie = "", expected, origin = base, authorization } = {},
 ) => {
   expected ??=
     method === "POST" &&
@@ -77,6 +79,7 @@ const call = async (
     headers: {
       Cookie: cookie,
       Origin: origin,
+      ...(authorization ? { Authorization: authorization } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -761,6 +764,7 @@ try {
     (a) => a.action === "group.updated",
   );
   assert.equal(ga.record_name, "Welcome team");
+  await runGateCheckinIntegration({ church, call, db, roles });
   const volunteerShiftId = await runVolunteerIntegration({ church, roles, db });
   const memberCheckin = await runMemberCheckinIntegration({
     church,
@@ -806,7 +810,7 @@ try {
   );
   await church("/reports/attendance" + range, { expected: 422 });
   console.log(
-    "PASS church integration: scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
+    "PASS church integration: paired gate kiosk/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
   );
 } catch (error) {
   console.error(logs.slice(-4000));

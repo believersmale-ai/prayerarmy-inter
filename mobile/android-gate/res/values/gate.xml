@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Prayer Army Check-in</string>
+    <style name="GateTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#674C22</item>
+        <item name="android:windowBackground">#FBF9F4</item>
+    </style>
+</resources>

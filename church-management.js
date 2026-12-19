@@ -13,6 +13,7 @@ import {
   route,
 } from "./node-common.js";
 import { sameOrigin } from "./node-auth.js";
+import { createChurchGate, gateEnabled } from "./church-gate.js";
 const MEMBER_STATES = ["visitor", "member", "inactive"];
 const SESSION_STATES = ["scheduled", "open", "closed", "cancelled"];
 const ATTENDANCE = ["present", "late", "excused", "absent", "unmarked"];
@@ -953,7 +954,7 @@ export function createChurchManagement(store, staff) {
     route(async (req, res) => {
       const id = idOf(req.params.id);
       res.json({
-        session: await sessionView(id),
+        session: { ...(await sessionView(id)), gate_review_enabled: gateEnabled() && req.staff.via === "account" && req.staff.permissions.includes("attendance_manage") },
         stats: await sessionStats(id),
       });
     }),
@@ -1050,6 +1051,8 @@ export function createChurchManagement(store, staff) {
           [state, state, id],
           c,
         );
+        if (state !== "open" && gateEnabled())
+          await query("UPDATE church_gate_devices SET revoked_at=COALESCE(revoked_at,UTC_TIMESTAMP()),setup_digest=NULL,token_digest=NULL WHERE session_id=? AND revoked_at IS NULL", [id], c);
         await audit(req, "session", id, "session." + state, ["state"], c);
       });
       res.json({
@@ -2407,12 +2410,14 @@ export function createChurchManagement(store, staff) {
       });
     }),
   );
+  const gateRouter = createChurchGate(store, { admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
   const initialize = async () => {
     for (const migration of [
       "006_church_management.sql",
       "007_church_groups.sql",
       "008_church_volunteers.sql",
       "009_church_member_checkin.sql",
+      ...(gateEnabled() ? ["016_church_gate.sql"] : []),
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),
@@ -2426,5 +2431,5 @@ export function createChurchManagement(store, staff) {
         await store.db.query(statement);
     }
   };
-  return { router, memberRouter, initialize };
+  return { router, memberRouter, gateRouter, initialize };
 }
