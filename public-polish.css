@@ -872,3 +872,14 @@ html{background:var(--pai-night)}
   .public-home .pai-scroll-enter{animation:none!important;opacity:1!important;translate:none!important}
   .public-home .site-header,.public-home .return-to-top{transition:none}
 }
+
+/* Public readability and mobile slideshow placement. */
+#foundation-eyebrow { color:#795929; }
+#foundation-intro, #foundation :is(#about-stat1-desc,#about-stat2-desc,#about-stat3-desc) { color:#526071; }
+@media(max-width:650px){
+  #hero-section:has(.hero-carousel-controls:not([hidden])) .hero-content { padding-bottom:86px; }
+  #hero-section .hero-carousel-controls { top:auto; bottom:16px; left:max(20px,5%); right:auto; }
+}
+:is(#vision-kicker,#values-kicker,#faith-eyebrow,#story-eyebrow) { color:#795929; }
+#founder-eyebrow, [data-copy-key="testimonySummary"] { color:#ebcd8b; }
+#live-indicator { color:#fff; }
