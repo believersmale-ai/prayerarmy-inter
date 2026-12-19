@@ -1,3 +1,4 @@
+import { resetFixtureEnv, runPasswordResetIntegration } from "./password-reset.integration.mjs";
 import { runGateDisplayIntegration } from "./gate-display.integration.mjs";
 import { runGateEnrollmentIntegration } from "./gate-enrollment.integration.mjs";
 import { runManagedGateIntegration } from "./gate-managed.integration.mjs";
@@ -48,7 +49,7 @@ async function start() {
       PAI_PUBLIC_ACCOUNTS_ENABLED: "true",
       PAI_CHURCH_GATE_ENABLED: "true",
       PAI_PUBLIC_REGISTRATION_ENABLED: "false",
-      PAI_SMTP_HOST: "",
+      ...resetFixtureEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -771,6 +772,7 @@ try {
   await runManagedGateIntegration({ church, call, db, roles });
   await runGateEnrollmentIntegration({ church, call, db, roles });
   await runGateDisplayIntegration({ church, call, db, roles });
+  await runPasswordResetIntegration({ call, church, db, database, dbConfig:config });
   const volunteerShiftId = await runVolunteerIntegration({ church, roles, db });
   const memberCheckin = await runMemberCheckinIntegration({
     church,
@@ -816,7 +818,7 @@ try {
   );
   await church("/reports/attendance" + range, { expected: 422 });
   console.log(
-    "PASS church integration (including kiosk display): Owner-approved tablet enrollment, managed and paired gate/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
+    "PASS church integration (including public password reset) (including kiosk display): Owner-approved tablet enrollment, managed and paired gate/private review, scheduled member check-in/privacy/rate limits, volunteer scheduling/conflicts/capacity, groups/leader rosters/concurrency/archives, roles/privacy, members/households, account links, atomic imports, concurrent attendance, history, reports, exports and restart persistence",
   );
 } catch (error) {
   console.error(logs.slice(-4000));

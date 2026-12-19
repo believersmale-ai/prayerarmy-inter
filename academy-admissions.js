@@ -3,12 +3,13 @@ import {randomBytes,createHash,scrypt as scryptCb} from 'node:crypto';
 import {promisify} from 'node:util';
 import nodemailer from 'nodemailer';
 import {sameOrigin} from './node-auth.js';
+import {sendAcademyApplicationReceipt} from './academy-application-receipt.js';
 const scrypt=promisify(scryptCb),hash=t=>createHash('sha256').update(t).digest('hex');
 const id=v=>/^[1-9][0-9]{0,18}$/.test(String(v||''))?String(v):null;
 const enabled=()=>process.env.PAI_ACADEMY_ADMISSIONS_ENABLED==='true';
 const base=()=>{const u=new URL(process.env.PAI_PUBLIC_BASE_URL||'');if(u.protocol!=='https:')throw Error('HTTPS base URL required');return u};
 const mail=async(to,subject,body)=>{if(!process.env.PAI_SMTP_HOST||!process.env.PAI_SMTP_USER||!process.env.PAI_SMTP_PASS||!process.env.PAI_MAIL_FROM)throw Error('Admissions email is not configured');const port=Number(process.env.PAI_SMTP_PORT||587);const transport=nodemailer.createTransport({host:process.env.PAI_SMTP_HOST,port,secure:port===465,requireTLS:port!==465,connectionTimeout:5000,socketTimeout:10000,auth:{user:process.env.PAI_SMTP_USER,pass:process.env.PAI_SMTP_PASS}});await transport.sendMail({from:process.env.PAI_MAIL_FROM,to,subject,text:body})};
-export function createAcademyAdmissionsRouter({db,staff}){
+export function createAcademyAdmissionsRouter({db,staff,sendReceipt=sendAcademyApplicationReceipt}){
  const publicRouter=Router(),adminRouter=Router();
  for(const router of [publicRouter,adminRouter])router.use((req,res,next)=>{res.set('Cache-Control','no-store');return enabled()?next():res.status(404).json({error:'Admissions unavailable'})});
  publicRouter.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
@@ -20,6 +21,10 @@ export function createAcademyAdmissionsRouter({db,staff}){
   try{const [courses]=await db.execute("SELECT id FROM academy_courses WHERE id=? AND status='published'",[course]);if(!courses.length)return res.status(404).json({error:'Course unavailable'});
    await db.execute("INSERT INTO academy_applications(course_id,full_name,email,phone,motivation) VALUES (?,?,?,?,?)",[course,name,email,phone||null,motivation]);
    res.status(202).json({message:'Your application has been received. The Academy will contact you by email after review.'});
+   // Only a newly persisted application reaches this point. SMTP cannot alter the intake response.
+   void Promise.resolve().then(()=>sendReceipt(email)).catch(()=>{
+    console.warn('Academy application receipt: SMTP delivery not confirmed');
+   });
   }catch(err){if(err.code==='ER_DUP_ENTRY')return res.status(202).json({message:'If an application exists for this course, it is already on record.'});console.error('Academy application:',err.code||err.message);res.status(503).json({error:'Application service temporarily unavailable'})}
  });
  publicRouter.post('/activate',async(req,res)=>{
