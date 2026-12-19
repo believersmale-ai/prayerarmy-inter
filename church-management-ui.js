@@ -648,7 +648,7 @@
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     modal(
       record ? "Edit service session" : "New service session",
-      `<form id="session-form"><div class="form-grid">${field("Service / gathering title *", "title", r.title, "text", 'required maxlength="200" placeholder="e.g. Sunday worship service"')}${field("Location", "location", r.location, "text", 'maxlength="200"')}<label>Activity kind<select name="kind">${[["other","Other gathering"],["service","Church service"],["programme","Programme"],["meeting","Meeting"]].map(([value,label])=>`<option value="${value}" ${value===(r.kind||"other")?"selected":""}>${label}</option>`).join("")}</select></label>${field("Starts *", "starts_at", record ? localInput(r.starts_at) : localInput(start), "datetime-local", "required")}${field("Ends *", "ends_at", record ? localInput(r.ends_at) : localInput(end), "datetime-local", "required")}${record ? field("Unnamed guests", "guest_count", r.guest_count || 0, "number", 'required min="0" max="100000" step="1"') : ""}<p class="form-help span-2">Times are shown in your local timezone: ${esc(zone)}.${record ? " Guest totals are for attendees who are not already marked in the named register. Changing service times disables member check-in until its window is reviewed." : ""}</p></div><p id="form-error" class="error-text" role="alert"></p><div class="form-actions">${button("Cancel", "close-dialog")}<button class="button primary" type="submit">${record ? "Save session" : "Create session"}</button></div></form>`,
+      `<form id="session-form"><div class="form-grid">${field("Service / gathering title *", "title", r.title, "text", 'required maxlength="200" placeholder="e.g. Sunday worship service"')}${field("Location", "location", r.location, "text", 'maxlength="200"')}<label>Activity kind<select name="kind">${[["other","Other gathering"],["service","Church service"],["programme","Programme"],["meeting","Meeting"]].map(([value,label])=>`<option value="${value}" ${value===(r.kind||"other")?"selected":""}>${label}</option>`).join("")}</select></label>${field("Starts *", "starts_at", record ? localInput(r.starts_at) : localInput(start), "datetime-local", "required")}${field("Ends *", "ends_at", record ? localInput(r.ends_at) : localInput(end), "datetime-local", "required")}${record ? field("Unnamed guests", "guest_count", r.guest_count || 0, "number", 'required min="0" max="100000" step="1"') : ""}<label class="span-2"><input type="checkbox" name="auto_checkin" ${Number(r.auto_checkin)===1?"checked":""}> Open entrance check-in automatically</label><p class="form-help span-2">Approved gate devices open from the scheduled start to the scheduled end. Staff can stop this early. Automatic sessions can be up to 12 hours.</p><p class="form-help span-2">Times are shown in your local timezone: ${esc(zone)}.${record ? " Guest totals are for attendees who are not already marked in the named register. Changing service times disables member check-in until its window is reviewed." : ""}</p></div><p id="form-error" class="error-text" role="alert"></p><div class="form-actions">${button("Cancel", "close-dialog")}<button class="button primary" type="submit">${record ? "Save session" : "Create session"}</button></div></form>`,
     );
     const token = modalRequest;
     $("#session-form").onsubmit = async (e) => {
@@ -660,6 +660,7 @@
         const body = Object.fromEntries(new FormData(form));
         body.starts_at = new Date(body.starts_at).toISOString();
         body.ends_at = new Date(body.ends_at).toISOString();
+        body.auto_checkin = body.auto_checkin === "on";
         if (record) {
           body.version = r.version;
           body.guest_count = Number(body.guest_count);
@@ -1266,6 +1267,7 @@
     "session.create": "Service session created",
     "session.update": "Service details updated",
     "session.open": "Register opened",
+    "gate.scheduled_open": "Entrance check-in opened automatically",
     "session.closed": "Register closed",
     "session.cancelled": "Service cancelled",
     "session.refresh_roster": "Roster refreshed",
