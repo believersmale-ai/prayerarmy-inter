@@ -42,7 +42,7 @@ const tokenFrom = req => {
   const pair = String(req.headers.cookie || '').split(';').map(x=>x.trim()).find(x=>x.startsWith('pai_public_session='));
   return pair ? pair.slice('pai_public_session='.length) : '';
 };
-export function createPublicAccountRouter(db, {memberRouter} = {}) {
+export function createPublicAccountRouter(db, {memberRouter,academyClaimRouter} = {}) {
   const router = Router();
   // Prevent a partial feature from being exposed on a public staging deployment.
   router.use((req,res,next) => process.env.PAI_PUBLIC_ACCOUNTS_ENABLED === 'true' ? next() : res.status(404).json({error:'Not found'}));
@@ -214,7 +214,9 @@ export function createPublicAccountRouter(db, {memberRouter} = {}) {
       if(!account)return res.status(401).json({error:'Sign in required'});
       req.publicAccount=account;next();
     }catch(err){console.error('Academy authorization failed:',err.code||err.message);res.status(503).json({error:'Academy temporarily unavailable'});}
-  },createAcademyStudentRouter(db));
+  });
+  if(academyClaimRouter)router.use('/academy/admissions',academyClaimRouter);
+  router.use('/academy',createAcademyStudentRouter(db));
   router.get('/me',async(req,res)=>{
     try {const account=await current(req);if(!account)return res.status(401).json({error:'Sign in required'});res.json({account:publicView(account)});}
     catch(err){console.error('Public session error:',err.code||err.message);res.status(503).json({error:'Session temporarily unavailable'});}

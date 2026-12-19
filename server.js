@@ -121,16 +121,23 @@ app.use('/api/academy/staff/admissions',admissions.adminRouter);
 app.use('/api/academy/instructor', createAcademyInstructorRouter({db,staff}));
 app.get('/academy/apply',(req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-apply.html')));
 app.get('/academy/activate',(req,res)=>res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex,nofollow').sendFile(path.join(__dirname,'academy-activate.html')));
-const academyLoginPages={admin:'academy-login-admin.html',instructor:'academy-login-instructor.html',student:'academy-login-student.html'};
-app.get('/academy/login/:role', (req,res)=>{
- const file=academyLoginPages[req.params.role];
- if(!file)return res.status(404).type('text/plain').send('Not found');
- res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,file));
-});
+app.get('/academy/login/student',(req,res)=>res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-login-student.html')));
+app.get(['/academy/login/admin','/academy/login/instructor'],(req,res)=>res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').redirect(302,'/admin'));
 app.get('/academy-login.css', (req,res)=>res.type('css').set('Cache-Control','public, max-age=3600').sendFile(path.join(__dirname,'academy-login.css')));
 app.get('/academy-design.css', (req,res)=>res.type('css').set('Cache-Control','public, max-age=3600').sendFile(path.join(__dirname,'academy-design.css')));
-app.get(['/academy/instructor','/academy/instructor/'], ...staff.permit(), (req,res)=>res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-instructor.html')));
-app.get(['/academy/admin','/academy/admin/'], ...staff.permit('security'), (req,res)=>res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-admin.html')));
+app.get(['/academy/instructor','/academy/instructor/'], ...staff.permit(), route(async(req,res)=>{
+ res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store');
+ if(process.env.PAI_ACADEMY_INSTRUCTORS_ENABLED!=='true')return res.status(404).json({error:'Instructor workspace unavailable'});
+ if(req.staff?.via!=='account'||!req.staff.user_id)return res.status(403).json({error:'A personal staff account is required'});
+ const [rows]=await db.execute('SELECT course_id FROM academy_instructor_assignments WHERE staff_id=? LIMIT 1',[req.staff.user_id]);
+ if(!rows.length)return res.status(403).json({error:'No Academy instructor assignments'});
+ res.sendFile(path.join(__dirname,'academy-instructor.html'));
+}));
+app.get(['/academy/admin','/academy/admin/'], ...staff.permit('security'), (req,res)=>{
+ res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store');
+ if(req.staff?.via!=='account'||!req.staff.user_id)return res.status(403).json({error:'A named Academy administrator account is required'});
+ res.sendFile(path.join(__dirname,'academy-admin.html'));
+});
 // Public Academy catalog: only explicitly published courses, no enrollment or private content.
 app.get('/api/academy/catalog', async (req,res)=>{
  res.set('Cache-Control','no-store');
@@ -607,7 +614,7 @@ app.post('/api/admin/membership/applications/:id/decision',...staff.permit('team
 });
 
 // Public account routes remain opt-in; their schema is initialized when enabled.
-app.use('/api/public', createPublicAccountRouter(db,{memberRouter:church.memberRouter}));
+app.use('/api/public', createPublicAccountRouter(db,{memberRouter:church.memberRouter,academyClaimRouter:admissions.claimRouter}));
 
 // ---------- fallbacks (must stay last) ----------
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

@@ -84,3 +84,13 @@ main :is(input, select, textarea) { scroll-margin-block: 24px; }
   .academy-admin-workspace .academy-nav-toggle:not([hidden]) {display:flex;justify-content:space-between;align-items:center;margin:0;padding:10px 14px;min-height:44px;background:#fff;color:#162c49;border:1px solid #bcc9da;}
   .academy-admin-layout[data-mobile-nav="collapsed"] .academy-admin-nav {display:none;}
 }
+
+/* Draft assessment tools: distinct actions without crowding the question list. */
+.academy-assessment-card { border:1px solid var(--line)!important; border-radius:12px; margin:14px 0; padding:18px!important; background:#fbfcfe; }
+.academy-assessment-panel { border:1px solid var(--line); border-radius:9px; margin:9px 0; padding:0 12px; background:#fff; }
+.academy-assessment-panel summary { min-height:44px; padding:9px 0; cursor:pointer; color:var(--navy); font-weight:700; }
+.academy-assessment-panel[open] { padding-bottom:12px; }
+.academy-assessment-panel form { display:block; }
+.academy-assessment-question { border-top:1px solid var(--line); margin:12px 0; padding-top:12px; }
+.academy-assessment-question h4 { margin:0 0 4px; }
+.academy-answer-row { border-bottom:1px solid var(--line); margin:8px 0; padding-bottom:8px; }

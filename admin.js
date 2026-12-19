@@ -372,9 +372,20 @@ const applyRoleUI = () => {
   const chip = $('#whoami-chip');
   if (chip) chip.textContent = `${me.name || me.email} · ${ROLE_LABEL[me.role] || me.role}`;
   const academyLink=document.getElementById('academy-management-link');
-  if(academyLink)academyLink.hidden=!isNodeAdminSession()||!can('security');
+  if(academyLink)academyLink.hidden=!isNodeAdminSession()||me.via!=='account'||!me.user_id||!can('security');
+  const instructorLink=document.getElementById('academy-instructor-link');
+  if(instructorLink){
+    instructorLink.hidden=true;
+    if(isNodeAdminSession()&&me.user_id){
+      const staffId=me.user_id;
+      fetch('/api/academy/instructor/courses',{credentials:'same-origin',cache:'no-store'})
+        .then(response=>response.ok?response.json():null)
+        .then(data=>{if(me?.user_id===staffId)instructorLink.hidden=!data?.courses?.length})
+        .catch(()=>{});
+    }
+  }
   const academyCard=document.getElementById('academy-setup-card');
-  if(academyCard)academyCard.hidden=!isNodeAdminSession()||!can('security');
+  if(academyCard)academyCard.hidden=!isNodeAdminSession()||me.via!=='account'||!me.user_id||!can('security');
   const churchLink=document.getElementById('church-management-link');
   if(churchLink)churchLink.hidden=!isNodeAdminSession()||!me.permissions.some(p=>['members','attendance','reports'].includes(p));
   $$('#team-role option').forEach(o=>{if(['registrar','usher','finance_officer','finance_reviewer','finance_auditor'].includes(o.value)){o.hidden=!isNodeAdminSession();o.disabled=!isNodeAdminSession();}});
