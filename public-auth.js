@@ -1,6 +1,7 @@
 // Shared public identity API. Deliberately separate from staff admin sessions.
 // Routes stay disabled until staging migration, email verification and QA are ready.
 import { Router } from 'express';
+import { registerPasswordReset } from './public-password-reset.js';
 import { createAcademyStudentRouter } from './academy-student.js';
 import { randomBytes, createHash, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -163,12 +164,31 @@ export function createPublicAccountRouter(db, {memberRouter} = {}) {
       const [policyRows]=await db.execute('SELECT require_email_verification FROM membership_configuration WHERE id=1');
       if (!account || !valid || account.status!=='active' || !policyRows.length || (policyRows[0].require_email_verification && !account.email_verified_at)) return res.status(401).json({error:'Invalid credentials'});
       const token=randomBytes(32).toString('hex'),hash=digest(token);
-      await db.execute('INSERT INTO public_auth_tokens (account_id,token_hash,purpose,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))',[account.id,hash,'session']);
-      await db.execute('UPDATE public_accounts SET last_login_at=UTC_TIMESTAMP() WHERE id=?',[account.id]);
+      const connection=await db.getConnection();
+      let signedIn;
+      try {
+        await connection.beginTransaction();
+        const [freshRows]=await connection.execute('SELECT id,email,display_name,password_hash,status,email_verified_at FROM public_accounts WHERE id=? FOR UPDATE',[account.id]);
+        const fresh=freshRows[0];
+        const [freshPolicy]=await connection.execute('SELECT require_email_verification FROM membership_configuration WHERE id=1');
+        // A reset can win after the password KDF. Never issue an old-password session.
+        if (!fresh || fresh.password_hash!==account.password_hash || fresh.status!=='active' || !freshPolicy.length || (freshPolicy[0].require_email_verification && !fresh.email_verified_at)) {
+          await connection.rollback();
+          return res.status(401).json({error:'Invalid credentials'});
+        }
+        await connection.execute('INSERT INTO public_auth_tokens (account_id,token_hash,purpose,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))',[fresh.id,hash,'session']);
+        await connection.execute('UPDATE public_accounts SET last_login_at=UTC_TIMESTAMP() WHERE id=?',[fresh.id]);
+        const [roles]=await connection.execute('SELECT role FROM public_account_roles WHERE account_id=?',[fresh.id]);
+        await connection.commit();
+        signedIn=publicView({...fresh,roles:roles.map(row=>row.role)});
+      } catch(error){await connection.rollback();throw error;} finally{connection.release();}
       res.setHeader('Set-Cookie',cookie(token,req.secure,604800));
-      const [roles]=await db.execute('SELECT role FROM public_account_roles WHERE account_id=?',[account.id]);
-      res.json({account:publicView({...account,roles:roles.map(row=>row.role)})});
+      res.json({account:signedIn});
     } catch(err){console.error('Public login error:',err.code||err.message);res.status(503).json({error:'Login temporarily unavailable'});}
+  });
+  registerPasswordReset(router, db, {
+    passwordHash,
+    clearSessionCookie: (req,res) => res.setHeader('Set-Cookie',cookie('',req.secure,0)),
   });
   const current=async(req)=>{
     const token=tokenFrom(req);
