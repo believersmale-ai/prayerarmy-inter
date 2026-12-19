@@ -178,9 +178,11 @@ try {
   assert.ok(await scrollTest.page.locator('#page-scroll-fill').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a > 0));
   assert.ok(await scrollTest.page.evaluate(() => document.querySelector('#give').getBoundingClientRect().top >= document.querySelector('#top').getBoundingClientRect().bottom - 2));
   assert.equal(await scrollTest.page.locator('.pai-scroll-enter').count(), 0);
-  await scrollTest.page.locator('#return-to-top').click();
+  const returnToTop = scrollTest.page.locator('#return-to-top');
+  await returnToTop.click();
   await scrollTest.page.waitForFunction(() => scrollY < 2);
-  assert.equal(await scrollTest.page.locator('#return-to-top').isVisible(), false);
+  // Button visibility is updated in a scroll-driven animation frame.
+  await returnToTop.waitFor({ state: 'hidden', timeout: 3000 });
   assert.equal(await scrollTest.page.locator('#top .brand').evaluate(el => document.activeElement === el), true);
   assert.deepEqual(scrollTest.errors, []);
   await scrollTest.page.close();
