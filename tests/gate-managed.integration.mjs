@@ -18,10 +18,15 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   assert.ok(!JSON.stringify((await church(inventory)).data).includes(p.device_token));
   assert.deepEqual((await current(p.device_token)).data, { active: false });
   const time = (minutes = 0) => new Date(Date.now() + minutes * 60000).toISOString();
-  const service = async (title) => (await church("/sessions", {
-    method: "POST", body: { title, starts_at: time(), ends_at: time(80) },
+  const service = async (title, fields = {}) => (await church("/sessions", {
+    method: "POST", body: { title, starts_at: time(), ends_at: time(80), ...fields },
   })).data.session;
-  const s = await service("Gate managed fixture A"), other = await service("Gate managed fixture B");
+  const s = await service("Gate managed fixture A", {kind:"programme",location:"Main hall"}), other = await service("Gate managed fixture B");
+  assert.equal(s.kind,"programme");
+  assert.equal(other.kind,"other");
+  await church("/sessions", {method:"POST",body:{title:"Invalid kind",starts_at:time(),ends_at:time(80),kind:"invented"},expected:400});
+  const edited=(await church("/sessions/"+s.id,{method:"PUT",body:{title:s.title,location:s.location,starts_at:s.starts_at,ends_at:s.ends_at,version:s.version}})).data.session;
+  assert.equal(edited.kind,"programme");
   const path = (id) => "/sessions/" + id;
   const state = async (id, target) => church(path(id) + "/state", {
     method: "POST", body: { state: target, version: (await church(path(id))).data.session.version },
@@ -39,8 +44,9 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   assert.equal((await window(s.id, true)).data.active, true);
   await window(other.id, true, { expected: 409 });
   const active = (await current(p.device_token)).data;
-  assert.deepEqual(Object.keys(active).sort(), ["active", "session_id", "window_id"]);
+  assert.deepEqual(Object.keys(active).sort(), ["active", "event", "session_id", "window_id"]);
   assert.equal(active.session_id, s.id);
+  assert.deepEqual(active.event,{title:s.title,kind:"programme",location:"Main hall",starts_at:s.starts_at});
   await current("", 401);
   const input = {
     session_id: s.id, window_id: active.window_id, request_id: randomUUID(),
@@ -74,6 +80,7 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await submit(input, p.device_token, 409);
   await window(s.id, false);
   await window(other.id, true);
+  assert.deepEqual((await current(p.device_token)).data.event,{title:other.title,kind:"other",location:null,starts_at:other.starts_at});
   await submit(input, p.device_token, 409);
   assert.equal((await privateRows(other.id)).data.total, 0);
   assert.equal((await privateRows(s.id)).data.total, 1);

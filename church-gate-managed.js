@@ -8,8 +8,9 @@ export const managedGateEnabled = () => process.env.PAI_CHURCH_GATE_MANAGED_ENAB
 const stale = "This entrance check-in window has changed or closed. Start again only when a new check-in opens.";
 const authMessage = "This device is not authorized. Contact your church administrator.";
 const tokenPattern = /^Bearer ([A-Za-z0-9_-]{43})$/i;
-const queryLive = `SELECT w.session_id,w.window_id,w.ends_at
+const queryLive = `SELECT w.session_id,w.window_id,w.ends_at,s.title,s.location,s.starts_at,COALESCE(k.kind,'other') AS kind
   FROM church_gate_managed_window w JOIN church_sessions s ON s.id=w.session_id
+  LEFT JOIN church_session_kinds k ON k.session_id=s.id
   WHERE w.singleton=1 AND w.window_id IS NOT NULL AND s.state='open'
     AND w.ends_at>UTC_TIMESTAMP() AND s.ends_at>UTC_TIMESTAMP()`;
 const breakdownKeys = ["adult_men", "adult_women", "children", "unspecified"];
@@ -154,7 +155,10 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
   gate.get("/current", noCache, deviceEntry("church_gate_managed_current", 360), route(async (_req, res) => {
     const [live, display] = await Promise.all([one(queryLive), gateDisplay(config)]);
     res.json({
-      ...(live ? { active: true, session_id: live.session_id, window_id: live.window_id } : { active: false }),
+      ...(live ? {
+        active: true, session_id: live.session_id, window_id: live.window_id,
+        event: {title:live.title,kind:live.kind,location:live.location??null,starts_at:view(live).starts_at},
+      } : { active: false }),
       ...(display ? { display } : {}),
     });
   }));

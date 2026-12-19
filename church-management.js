@@ -854,7 +854,7 @@ export function createChurchManagement(store, staff) {
     }),
   );
   const sessionView = async (id, c) => {
-    const row = await one("SELECT * FROM church_sessions WHERE id=?", [id], c);
+    const row = await one("SELECT s.*,COALESCE(k.kind,'other') AS kind FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id WHERE s.id=?", [id], c);
     check(row, 404, "Service session not found");
     return view(row);
   };
@@ -878,6 +878,14 @@ export function createChurchManagement(store, staff) {
     );
     return data;
   };
+  const sessionKind = (b) => {
+    if (!Object.hasOwn(b, "kind")) return null;
+    check(["service", "programme", "meeting", "other"].includes(b.kind), 400, "Choose a valid activity kind");
+    return b.kind;
+  };
+  const saveSessionKind = (id, kind, c) => query(
+    "INSERT INTO church_session_kinds(session_id,kind) VALUES (?,?) ON DUPLICATE KEY UPDATE kind=VALUES(kind)", [id, kind], c,
+  );
   const refreshRoster = (id, c) =>
     query(
       "INSERT IGNORE INTO church_roster(session_id,member_id,added_at) SELECT ?,id,UTC_TIMESTAMP() FROM church_members WHERE archived_at IS NULL AND membership_status<>'inactive'",
@@ -926,7 +934,7 @@ export function createChurchManagement(store, staff) {
           .n,
       );
       const rows = await query(
-        `SELECT s.*,COALESCE(a.present,0) present,COALESCE(a.late,0) late,COALESCE(r.roster_count,0) roster_count FROM church_sessions s LEFT JOIN (SELECT session_id,SUM(status='present') present,SUM(status='late') late FROM church_attendance GROUP BY session_id) a ON a.session_id=s.id LEFT JOIN (SELECT session_id,COUNT(*) roster_count FROM church_roster GROUP BY session_id) r ON r.session_id=s.id ${where} ORDER BY s.starts_at DESC,s.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+        `SELECT s.*,COALESCE(k.kind,'other') AS kind,COALESCE(a.present,0) present,COALESCE(a.late,0) late,COALESCE(r.roster_count,0) roster_count FROM church_sessions s LEFT JOIN church_session_kinds k ON k.session_id=s.id LEFT JOIN (SELECT session_id,SUM(status='present') present,SUM(status='late') late FROM church_attendance GROUP BY session_id) a ON a.session_id=s.id LEFT JOIN (SELECT session_id,COUNT(*) roster_count FROM church_roster GROUP BY session_id) r ON r.session_id=s.id ${where} ORDER BY s.starts_at DESC,s.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
         args,
       );
       res.json({ sessions: rows.map(view), total, page, limit });
@@ -938,13 +946,15 @@ export function createChurchManagement(store, staff) {
     route(async (req, res) => {
       const id = randomUUID(),
         data = sessionData(object(req.body));
+      const kind = sessionKind(req.body);
       await transaction(async (c) => {
         await query(
           "INSERT INTO church_sessions(id,title,location,starts_at,ends_at,created_at,updated_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
           [id, ...Object.values(data)],
           c,
         );
-        await audit(req, "session", id, "session.create", Object.keys(data), c);
+        if (kind !== null) await saveSessionKind(id, kind, c);
+        await audit(req, "session", id, "session.create", [...Object.keys(data), ...(kind === null ? [] : ["kind"])], c);
       });
       res.status(201).json({ session: await sessionView(id) });
     }),
@@ -971,6 +981,7 @@ export function createChurchManagement(store, staff) {
       const id = idOf(req.params.id),
         expected = revision(object(req.body)),
         data = sessionData(object(req.body));
+      const kind = sessionKind(req.body);
       const guests = req.body.guest_count ?? 0;
       check(
         Number.isInteger(guests) && guests >= 0 && guests <= 100000,
@@ -1008,12 +1019,13 @@ export function createChurchManagement(store, staff) {
             [id],
             c,
           );
+        if (kind !== null) await saveSessionKind(id, kind, c);
         await audit(
           req,
           "session",
           id,
           "session.update",
-          [...Object.keys(data), "guest_count"],
+          [...Object.keys(data), "guest_count", ...(kind === null ? [] : ["kind"])],
           c,
         );
       });
@@ -2429,6 +2441,7 @@ export function createChurchManagement(store, staff) {
       "017_church_gate_managed.sql",
       "018_church_gate_enrollment.sql",
       "019_church_gate_headcount.sql",
+      "022_church_session_kind.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),
