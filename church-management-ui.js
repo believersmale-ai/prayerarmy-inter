@@ -800,6 +800,105 @@
   function statsLine(s) {
     return `<span><strong>${Number(s.present)}</strong> Present</span><span><strong>${Number(s.late)}</strong> Late</span><span>${Number(s.excused)} Excused</span><span>${Number(s.absent)} Absent</span><span>${Number(s.unmarked)} Unmarked</span><span>${Number(s.roster_count)} on roster</span>`;
   }
+  // The production gateway must advertise availability on the selected service
+  // and check the staff role again server-side before returning any arrivals.
+  function gateReviewAllowed(session) {
+    return can("attendance_manage") && session?.gate_review_enabled === true;
+  }
+  function gateReviewPanel(session) {
+    return `<details id="gate-arrivals-panel" class="gate-arrivals-panel">
+      <summary><strong>Gate arrivals</strong><span>Household sizes and visitor matches</span></summary>
+      <div class="gate-arrivals-body">${session.state === "open" ? '<button type="button" class="primary" id="gate-pair">Pair an entrance device</button><div id="gate-setup" role="status"></div><div id="gate-devices"></div>' : ""}<p class="muted">Reported arrivals are separate from individual attendance marks. Review shared numbers before confirming any match.</p><div id="gate-arrivals-data" aria-live="polite"><p>Open this panel to load arrivals for this service.</p></div></div>
+    </details>`;
+  }
+  async function loadGateDevices(panel, session) {
+    const list = $("#gate-devices", panel);
+    if (!list || !panel.open) return;
+    try {
+      const base = "/sessions/" + encodeURIComponent(session.id) + "/gate-devices";
+      const { devices } = await api(base);
+      if (!panel.open || !panel.isConnected) return;
+      const active = devices.filter((d) => d.paired_at && !d.revoked_at && Date.parse(d.expires_at) > Date.now());
+      list.innerHTML = active.length ? active.map((d) => `<div class="actions"><span>Paired ${esc(dateTime(d.paired_at))} · ID ends ${esc(d.id.slice(-6))}</span><button type="button" class="small danger" data-gate-revoke="${esc(d.id)}">Disconnect</button></div>`).join("") : "<p>No active paired devices. Refresh this panel after pairing.</p>";
+      for (const button of list.querySelectorAll("[data-gate-revoke]")) button.onclick = async () => {
+        if (!confirm("Disconnect this entrance device? It will stop accepting check-ins.")) return;
+        button.disabled = true;
+        try {
+          await api(base + "/" + encodeURIComponent(button.dataset.gateRevoke), { method: "DELETE" });
+          await loadGateDevices(panel, session);
+        } catch (error) {
+          button.disabled = false;
+          status(error.message);
+        }
+      };
+    } catch (error) {
+      if (panel.isConnected && panel.open) list.textContent = error.message;
+    }
+  }
+  function bindGatePanel(panel, session) {
+    if (!panel) return;
+    let expiry;
+    const setup = $("#gate-setup", panel);
+    const pair = $("#gate-pair", panel);
+    const clearSetup = () => { clearTimeout(expiry); setup?.replaceChildren(); };
+    if (pair) pair.onclick = async () => {
+      pair.disabled = true;
+      clearSetup();
+      try {
+        const result = await api("/sessions/" + encodeURIComponent(session.id) + "/gate-devices", { method: "POST" });
+        if (!panel.isConnected || !panel.open) return;
+        const label = document.createElement("p");
+        label.textContent = "Enter or paste this one-time setup code in the entrance app. It expires in 5 minutes.";
+        const code = document.createElement("code");
+        code.style.overflowWrap = "anywhere";
+        code.textContent = result.setup_code;
+        setup.append(label, code);
+        expiry = setTimeout(clearSetup, 300000);
+      } catch (error) {
+        if (panel.isConnected && panel.open) setup.textContent = error.message;
+      } finally { pair.disabled = false; }
+    };
+    panel.addEventListener("toggle", () => {
+      if (panel.open) {
+        loadGateDevices(panel, session);
+        loadGateArrivals(panel, session);
+      } else {
+        clearSetup();
+        $("#gate-devices", panel)?.replaceChildren();
+        $("#gate-arrivals-data", panel)?.replaceChildren();
+      }
+    });
+  }
+  async function loadGateArrivals(panel, session, page = 1) {
+    if (!gateReviewAllowed(session) || !panel.open || panel.dataset.loading === "true") return;
+    const target = $("#gate-arrivals-data", panel);
+    panel.dataset.loading = "true";
+    target.textContent = "Loading gate arrivals…";
+    try {
+      const data = await api("/sessions/" + encodeURIComponent(session.id) + "/gate-arrivals?page=" + page, { cache: "no-store" });
+      if (!panel.isConnected || !panel.open || state.session?.id !== session.id) return;
+      const rows = Array.isArray(data.arrivals) ? data.arrivals : [];
+      const statuses = { matched: "Matched member", visitor: "Potential visitor", review: "Needs review" };
+      const count = key => rows.filter(row=>row.status===key).length;
+      const num = value => Number.isSafeInteger(Number(value)) && Number(value)>0 ? Number(value) : 0;
+      target.innerHTML = rows.length ? `<div class="gate-summary">
+        <span><strong>${count("matched")}</strong> matched</span><span><strong>${count("visitor")}</strong> visitors</span>
+        <span><strong>${count("review")}</strong> to review</span>
+        <span><strong>${rows.reduce((total,row)=>total+num(row.headcount),0)}</strong> people on this page</span>
+      </div><div class="table-scroll"><table><thead><tr><th scope="col">Arrival name</th><th scope="col">Time</th><th scope="col">People</th><th scope="col">Review status</th></tr></thead><tbody>
+       ${rows.map(row=>`<tr><td data-gate-label="Name">${esc(row.display_name)}</td><td data-gate-label="Time">${esc(dateTime(row.arrived_at))}</td><td data-gate-label="People">${num(row.headcount)}</td><td data-gate-label="Review"><span class="gate-match ${row.status==="review"?"gate-review":""}">${esc(statuses[row.status]||"Needs review")}</span></td></tr>`).join("")}
+      </tbody></table></div><div class="actions"><button type="button" id="gate-prev" ${page <= 1 ? "disabled" : ""}>Previous</button><button type="button" id="gate-next" ${page * (Number(data.limit) || 25) >= Number(data.total) ? "disabled" : ""}>Next</button><button type="button" id="gate-refresh">Refresh arrivals</button></div>` : '<p>No gate arrivals for this service yet.</p><button type="button" id="gate-refresh">Refresh arrivals</button>';
+      const load = p => () => loadGateArrivals(panel, session, p);
+      $("#gate-prev", target)?.addEventListener("click", load(page - 1));
+      $("#gate-next", target)?.addEventListener("click", load(page + 1));
+      $("#gate-refresh", target)?.addEventListener("click", load(page));
+    } catch (error) {
+      if (!panel.isConnected || state.session?.id !== session.id) return;
+      target.textContent = error.status===403 ? "Your role cannot view gate arrivals." : "Gate arrivals are unavailable. Close and reopen this panel to retry.";
+    } finally {
+      delete panel.dataset.loading;
+    }
+  }
   function renderRegister(stats) {
     const s = state.session;
     $("#page-title").textContent = s.title;
@@ -807,7 +906,9 @@
       dateTime(s.starts_at) + (s.location ? " · " + s.location : "");
     const manage = can("attendance_manage");
     $("#page-content").innerHTML =
-      `<article class="card"><div class="card-heading"><div>${badge(s.state)}<p class="muted">${Number(s.guest_count)} unnamed guests · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div><div class="actions">${manage ? `${["scheduled", "open"].includes(s.state) ? button("Member check-in", "member-checkin") : ""}${["scheduled", "open"].includes(s.state) ? button("Edit details / guests", "edit-session") : ""}${s.state === "open" ? button("Close register", "set-session-state", 'data-state="closed"', "gold") : button(s.opened_at ? "Reopen register" : "Open register", "set-session-state", 'data-state="open"', "primary")}${s.state !== "cancelled" ? button("Cancel session", "set-session-state", 'data-state="cancelled"', "small danger") : ""}` : ""}</div></div><div class="register-stats" id="register-stats">${statsLine(stats)}</div><div class="toolbar"><label class="search"><span hidden>Find people in register</span><input id="roster-search" type="search" placeholder="Search people or households"></label><select id="roster-status" aria-label="Attendance filter"><option value="">All marks</option>${["unmarked", "present", "late", "excused", "absent"].map((v) => `<option value="${v}">${labels[v]}</option>`).join("")}</select>${manage && s.state === "open" ? button("Add new members to roster", "refresh-roster", "", "small") : ""}</div><div id="roster-table"></div></article>${s.state === "open" ? `<div class="register-actions"><span id="pending-note">No unsaved marks</span><div class="actions">${button("Mark this page present", "mark-page", "", "subtle")}${button("Save attendance", "save-attendance", "disabled", "primary")}</div></div>` : '<p class="section-caption">' + (s.state === "scheduled" ? "Open this session to prepare its roster." : "This register is locked. A registrar can reopen it for corrections.") + "</p>"}`;
+      `<article class="card"><div class="card-heading"><div>${badge(s.state)}<p class="muted">${Number(s.guest_count)} unnamed guests · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p></div><div class="actions">${manage ? `${["scheduled", "open"].includes(s.state) ? button("Member check-in", "member-checkin") : ""}${["scheduled", "open"].includes(s.state) ? button("Edit details / guests", "edit-session") : ""}${s.state === "open" ? button("Close register", "set-session-state", 'data-state="closed"', "gold") : button(s.opened_at ? "Reopen register" : "Open register", "set-session-state", 'data-state="open"', "primary")}${s.state !== "cancelled" ? button("Cancel session", "set-session-state", 'data-state="cancelled"', "small danger") : ""}` : ""}</div></div><p class="muted register-context">${manage ? "Manage the service register and review arrivals." : "Record and save marks. A registrar manages service settings and gate arrivals."}</p>${gateReviewAllowed(s) ? gateReviewPanel(s) : ""}<div class="register-stats" id="register-stats">${statsLine(stats)}</div><div class="toolbar"><label class="search"><span hidden>Find people in register</span><input id="roster-search" type="search" placeholder="Search people or households"></label><select id="roster-status" aria-label="Attendance filter"><option value="">All marks</option>${["unmarked", "present", "late", "excused", "absent"].map((v) => `<option value="${v}">${labels[v]}</option>`).join("")}</select>${manage && s.state === "open" ? button("Add new members to roster", "refresh-roster", "", "small") : ""}</div><div id="roster-table"></div></article>${s.state === "open" ? `<div class="register-actions"><span id="pending-note" role="status" aria-live="polite">No unsaved marks</span><div class="actions">${button("Mark this page present", "mark-page", "", "subtle")}${button("Save attendance", "save-attendance", "disabled", "primary")}</div></div>` : '<p class="section-caption">' + (s.state === "scheduled" ? "Open this session to prepare its roster." : "This register is locked. A registrar can reopen it for corrections.") + "</p>"}`;
+    const gatePanel = $("#gate-arrivals-panel");
+    bindGatePanel(gatePanel, s);
     $("#roster-search").addEventListener(
       "input",
       debounce(() => {

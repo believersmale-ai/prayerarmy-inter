@@ -1187,3 +1187,24 @@ label {
   margin: 0;
   padding: 10px 20px;
 }
+
+/* Gate arrivals live inside the selected, private attendance register. */
+.register-context{margin:8px 0 14px}
+.gate-arrivals-panel{margin:0 0 16px;border:1px solid #cbbd9e;background:#fcf8ed;border-radius:10px;color:#223545}
+.gate-arrivals-panel summary{cursor:pointer;padding:12px 14px;min-height:44px;color:#203a4d}
+.gate-arrivals-panel summary strong{margin-right:8px}
+.gate-arrivals-panel summary span{font-size:.8rem;color:#536476}
+.gate-arrivals-panel summary:focus-visible{outline:3px solid #8a6434;outline-offset:2px}
+.gate-arrivals-body{padding:0 14px 14px}
+.gate-summary{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.gate-summary span{padding:5px 8px;border:1px solid #d9cca9;border-radius:5px;background:#fffdf6;font-size:.8rem}
+.gate-match{display:inline-block;background:#e6efe6;color:#244f35;padding:3px 6px;border-radius:4px;font-size:.76rem}
+.gate-review{background:#f5e6bf;color:#624a1a}
+@media(max-width:640px){.gate-arrivals-panel summary span{display:block;margin-left:16px}.gate-arrivals-body .table-scroll{overflow:auto}}
+@media(max-width:640px){
+ .gate-arrivals-body table,.gate-arrivals-body tbody{display:block;width:100%;min-width:0}
+ .gate-arrivals-body thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .gate-arrivals-body tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;border-bottom:1px solid #dfd4bd;padding:7px 0}
+ .gate-arrivals-body tbody td{min-width:0;padding:2px 0;border:0;overflow-wrap:anywhere}
+ .gate-arrivals-body tbody td::before{content:attr(data-gate-label);display:block;color:#526274;font-size:.68rem;font-weight:700}
+}
