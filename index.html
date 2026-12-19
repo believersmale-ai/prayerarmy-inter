@@ -236,16 +236,16 @@
       </div>
     </section>
 
-    <section class="live-section" id="live">
+    <section class="live-section" id="live" aria-labelledby="live-title" data-broadcast-state="offline">
       <div class="live-bg"></div><div class="live-overlay"></div>
       <div class="container live-content">
         <div class="live-card">
-          <span class="live-dot" id="live-indicator">● LIVE SERVICE</span>
+          <span class="live-dot" id="live-indicator">Not live now</span>
           <p class="eyebrow" id="live-eyebrow">JOIN US ONLINE</p>
           <h2 id="live-title">Don't miss what God is doing.</h2>
           <p id="live-desc">Join Prayer Army International online from anywhere in the world. When we go live, tap below to worship and pray with us in real time.</p>
           <div class="live-actions">
-            <a class="btn btn-gold" id="live-stream-btn" href="#live-video-frame">Preview Live Stream <span>▶</span></a>
+            <a class="btn btn-gold" id="live-stream-btn" href="#sermons">Watch recent messages <span aria-hidden="true">→</span></a>
           </div>
           <div class="live-next" id="live-next" hidden>
             <p class="live-next-label">NEXT BROADCAST</p>
@@ -258,11 +258,18 @@
             <span class="pulse"></span> Broadcast available for Sunday & Prophetic Services
           </div>
         </div>
-        <div class="live-video-wrap">
+        <div class="live-video-wrap" role="region" aria-label="Church broadcast player">
+          <div class="broadcast-player-heading"><span>Prayer Army Online</span><span>Service player</span></div>
           <div class="live-video-frame" id="live-video-frame">
             <div class="live-video-thumb" id="live-video-thumb"></div>
-            <button type="button" class="live-play-btn" id="live-play-btn" aria-label="Play live stream on this page"><span class="live-play-icon">▶</span></button>
-            <div class="live-video-caption" id="live-video-caption" data-copy-key="livePreviewCaption">Tap to preview</div>
+            <button type="button" class="live-play-btn" id="live-play-btn" aria-label="Play live stream on this page" hidden><span class="live-play-icon" aria-hidden="true">▶︎</span></button>
+            <div class="live-video-caption" id="live-video-caption" data-copy-key="livePreviewCaption">No live broadcast at the moment</div>
+            <div class="broadcast-unavailable" id="broadcast-unavailable">
+              <span class="broadcast-mark" aria-hidden="true">◉</span>
+              <strong id="broadcast-unavailable-title">No broadcast at the moment</strong>
+              <p id="broadcast-unavailable-copy">Catch up on recent messages while you wait for the next service.</p>
+              <a href="#sermons">Browse recent messages <span aria-hidden="true">→</span></a>
+            </div>
           </div>
         </div>
       </div>
@@ -280,7 +287,7 @@
         </div>
         <div class="section-head">
           <div><p class="eyebrow dark" id="events-eyebrow">PROGRAMS & EVENTS</p><h2 id="events-heading">Gather. Pray. <span>Transform.</span></h2></div>
-          <a class="text-link" id="events-link-label" href="#events-rolling">All events <span>→</span></a>
+          <a class="text-link" id="events-link-label" href="#events-calendar">All events <span>→</span></a>
         </div>
         <div class="events-grid reveal">
           <div class="events-rolling" id="events-rolling">
@@ -303,6 +310,19 @@
             <div class="stack-caption"><span data-copy-key="eventStackBrand">Prayer Army International</span><strong id="event-stack-caption">Every gathering is an opportunity to seek God together.</strong></div>
           </div>
         </div>
+
+        <section id="events-calendar" class="public-event-calendar" aria-labelledby="public-calendar-heading">
+          <div class="public-calendar-intro"><p class="public-calendar-kicker">Plan a visit</p><h3 id="public-calendar-heading">Church calendar</h3><p>Published events and services · Ghana time</p></div>
+          <div class="public-calendar-body">
+            <div>
+              <div class="public-calendar-toolbar" aria-label="Calendar navigation">
+                <button type="button" id="calendar-prev" aria-label="Previous month">‹</button><strong id="calendar-month" aria-live="polite"></strong><button type="button" id="calendar-next" aria-label="Next month">›</button>
+              </div>
+              <table class="public-calendar-grid" aria-labelledby="calendar-month"><thead><tr><th scope="col"><abbr title="Sunday">Sun</abbr></th><th scope="col"><abbr title="Monday">Mon</abbr></th><th scope="col"><abbr title="Tuesday">Tue</abbr></th><th scope="col"><abbr title="Wednesday">Wed</abbr></th><th scope="col"><abbr title="Thursday">Thu</abbr></th><th scope="col"><abbr title="Friday">Fri</abbr></th><th scope="col"><abbr title="Saturday">Sat</abbr></th></tr></thead><tbody id="calendar-days"></tbody></table>
+            </div>
+            <div class="public-calendar-agenda"><h4>Events this month</h4><ul id="calendar-agenda"></ul><p id="calendar-empty">No published events this month.</p></div>
+          </div>
+        </section>
 
         <div class="past-events" id="past-events" hidden>
           <div class="weekly-head"><p class="eyebrow dark">LOOKING BACK</p><h3>Past event <span>highlights</span></h3></div>
@@ -451,7 +471,6 @@
           <article class="momo-box" id="give-momo-box" hidden>
             <h4 class="momo-badge" id="give-momo-badge">Mobile money / partnership</h4>
             <p id="give-momo-text"></p>
-            <button class="pay-copy" type="button" id="give-momo-copy">Copy instructions</button>
           </article>
           <p class="pay-note" id="pay-note" hidden></p>
           <div class="give-options-footer">

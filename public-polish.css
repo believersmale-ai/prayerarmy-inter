@@ -883,3 +883,171 @@ html{background:var(--pai-night)}
 :is(#vision-kicker,#values-kicker,#faith-eyebrow,#story-eyebrow) { color:#795929; }
 #founder-eyebrow, [data-copy-key="testimonySummary"] { color:#ebcd8b; }
 #live-indicator { color:#fff; }
+
+/* Public Watch Live: clear broadcast status and one prominent on-site player. */
+#live.live-section {background:#101a2b;min-height:0;padding-block:clamp(35px,6vw,72px);}
+#live .live-bg,#live .live-overlay {display:none;}
+#live .live-content {grid-template-columns:minmax(250px,.76fr) minmax(0,1.24fr);gap:clamp(24px,5vw,62px);align-items:start;}
+#live .live-card {min-width:0;}
+#live #live-indicator {
+  display:inline-flex;align-items:center;gap:8px;padding:7px 11px;margin:0 0 12px;
+  border-radius:999px;border:1px solid #8493a6;background:#26364d;color:#f7f9fb;
+  font:750 .78rem/1.3 system-ui,sans-serif;letter-spacing:0;animation:none;
+}
+#live #live-indicator::before {content:"";width:7px;height:7px;border-radius:50%;background:currentColor;}
+#live[data-broadcast-state="live"] #live-indicator {background:#83342e;border-color:#d99388;color:#fff;}
+#live .live-card h2 {font-size:clamp(32px,4vw,52px);line-height:1.13;margin:0 0 13px;}
+#live .live-card .eyebrow {margin:0 0 10px;}
+#live .live-video-wrap {
+  min-width:0;background:#0b1423;border:1px solid #43546b;border-radius:12px;overflow:hidden;
+}
+#live .broadcast-player-heading {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 15px;
+  color:#f2f4f8;font:700 .84rem/1.35 system-ui,sans-serif;
+}
+#live .broadcast-player-heading span:last-child {color:#b9c7d8;font-size:.72rem;}
+#live .live-video-frame {border:0;border-top:1px solid #43546b;border-radius:0;box-shadow:none;}
+#live .live-video-frame[data-playable="false"] .live-video-thumb {filter:brightness(.47) saturate(.75);}
+#live .live-video-caption {max-width:calc(100% - 28px);font-size:.78rem;}
+#live .live-play-btn:not([hidden]) {border:2px solid #f0d296;background:#e5bd6c;color:#152339;}
+#live [hidden] {display:none!important;}
+@media(max-width:780px) {
+  #live .live-content {grid-template-columns:minmax(0,1fr);gap:18px;}
+  #live .live-card h2 {font-size:clamp(31px,8vw,45px);}
+  #live .broadcast-player-heading {padding:9px 12px;}
+}
+
+/* Broadcast hub: editorial heading, real player, and an intentional offline state. */
+#live.live-section {background:#f2eee6;color:#182a3e;border-top:1px solid #d8c9ae;}
+#live .live-card h2 {color:#17293f;}
+#live .live-card :is(.eyebrow,.live-next-label) {color:#73562a;}
+#live .live-card>p:not(.eyebrow),#live .live-status-pill {color:#485c70;}
+#live .live-status-pill {border:0;padding:0;background:none;}
+#live .live-platforms {color:#455a6b;}
+#live .live-platforms a {color:#223a50;border-color:#a7a197;background:#f9f6ed;}
+#live .live-next {background:#fffaf0;border-left-color:#ad8545;}
+#live .live-next-title,#live .live-next-count b {color:#17293f;}
+#live .live-next-count small,#live .live-next-when,#live .live-next-pending {color:#485c70;}
+#live .live-next-count>div {background:#efe6d4;}
+#live #live-stream-btn {min-height:48px;background:#1d354b;border-color:#1d354b;color:#fff;letter-spacing:.01em;text-transform:none;}
+#live .broadcast-player-heading {padding:14px 16px;}
+#live .broadcast-player-heading span:first-child {font-size:1rem;}
+#live .live-video-frame[data-playable="false"] {
+  padding:0;aspect-ratio:auto;min-height:235px;display:grid;place-items:center;background:#111f33;
+}
+#live .live-video-frame[data-playable="false"] :is(.live-video-thumb,.live-video-caption) {display:none;}
+#live .broadcast-unavailable {max-width:360px;text-align:center;padding:21px;color:#e0e7ee;}
+#live .broadcast-unavailable strong {display:block;font:600 1.42rem/1.25 Georgia,serif;color:#fff5de;}
+#live .broadcast-mark {display:block;color:#efcc85;font-size:1.55rem;margin-bottom:5px;}
+#live .broadcast-unavailable p {font-size:.87rem;line-height:1.55;margin:7px 0;}
+#live .broadcast-unavailable a {display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#f0d498;text-decoration:underline;text-underline-offset:4px;font-weight:700;font-size:.87rem;}
+#live .broadcast-unavailable a:focus-visible {outline:2px solid #f0d498;outline-offset:3px;}
+#live .live-card :is(button,a):focus-visible {outline:3px solid #91662b;outline-offset:3px;}
+@media(max-width:780px){
+ #live .live-card {order:0;}
+ #live .live-video-wrap {order:1;}
+ #live .broadcast-player-heading {padding:9px 12px;}
+ #live .live-video-frame[data-playable="false"] {min-height:0;}
+}
+
+/* Calendar shows published website events only, separate from attendance. */
+#events-calendar {margin:32px 0;padding:clamp(15px,3vw,32px);background:#fffaf1;border:1px solid #d9cbae;border-top:3px solid #ae8548;color:#17263a;border-radius:12px;scroll-margin-top:calc(var(--header-h,90px) + 14px);}
+.public-calendar-intro {margin-bottom:15px;}
+.public-calendar-intro .public-calendar-kicker {color:#795929;font-weight:800;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;}
+.public-calendar-intro h3 {font:500 clamp(1.55rem,3vw,2.35rem)/1.12 Georgia,serif;color:#17263a;margin:4px 0;}
+.public-calendar-intro>p:last-child {color:#526071;margin:0;}
+.public-calendar-body {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(16px,4vw,42px);}
+.public-calendar-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+.public-calendar-toolbar button {min-width:44px;min-height:44px;border:1px solid #a9997e;border-radius:7px;background:#fff;color:#193045;font-size:1.25rem;cursor:pointer;}
+.public-calendar-toolbar button:focus-visible {outline:3px solid #795929;outline-offset:2px;}
+.public-calendar-grid {width:100%;table-layout:fixed;border-collapse:collapse;text-align:center;font:650 .85rem system-ui,sans-serif;}
+.public-calendar-grid td,.public-calendar-grid th {height:36px;border:1px solid #ddd3c0;padding:2px;}
+.public-calendar-grid th {background:#eee7d8;color:#374b5b;font-size:.75rem;}
+.public-calendar-grid .has-public-event {background:#f1e1ba;color:#36270f;}
+.public-calendar-grid td[aria-current="date"] {outline:2px solid #99713d;outline-offset:-2px;}
+.public-calendar-grid td:empty {background:#f7f3ea;}
+.public-calendar-agenda {padding:13px 14px;border:1px solid #ddd3c0;border-radius:9px;background:#fffdf8;}
+.public-calendar-agenda h4 {margin:0 0 9px;font-size:1rem;color:#17263a;}
+.public-calendar-agenda ul {list-style:none;margin:0;padding:0;}
+.public-calendar-agenda li {display:grid;gap:4px;padding:9px 0;border-top:1px solid #e5dccc;overflow-wrap:anywhere;}
+.public-calendar-agenda time,.public-calendar-agenda p {color:#526071;font-size:.86rem;}
+.calendar-sr {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;}
+@media(max-width:720px){.public-calendar-body {grid-template-columns:minmax(0,1fr);}}
+
+/* Ways to Give: keep payment choices distinct from the ministry story. */
+#give .give-options {
+  --giving-line:#ddd4c2; background:#f7f2e8; border:1px solid #ddd4c2;
+  border-top:3px solid #b18a43; border-radius:14px; padding:clamp(18px,3vw,34px);
+}
+#give .give-options-head {display:grid;gap:3px;margin-bottom:18px;}
+#give .give-options-head h3 {margin:0;}
+#give .pay-card {
+  border:1px solid var(--giving-line);border-radius:10px;background:#fffdf8;
+  padding:clamp(14px,2vw,21px);
+}
+#give .pay-card:hover {background:#fffdf8;}
+#give .pay-head {align-items:center;margin-bottom:14px;}
+#give .pay-icon {border-radius:8px;background:#f2e8d3;color:#755421;}
+#give .pay-row {padding:11px 0;}
+#give .pay-value {font-size:16px;}
+#give .pay-link {border-radius:7px;}
+#give :is(.pay-note,.momo-box):not([hidden]) {border-radius:8px;}
+#give .give-options-footer {margin-top:15px;padding-top:11px;}
+@media(max-width:760px) {
+  #give>.container.reveal {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;}
+  #give .give-grid {display:contents;}
+  #give .give-intro {grid-row:1;}
+  #give .give-options {grid-row:2;margin-top:0;padding:17px 13px;}
+  #give .give-photo {grid-row:3;}
+  #give .support-pathways {grid-row:4;margin-top:0;}
+}
+
+#give .pay-row:not(:has(.pay-link)) {
+  display:grid;grid-template-columns:minmax(74px,.62fr) minmax(0,1fr);
+  align-items:baseline;gap:8px 12px;
+}
+#give .pay-row:not(:has(.pay-link)) dt {margin:0;}
+#give .pay-value {font-size:15px;user-select:text;}
+#give #give-momo-text {user-select:text;}
+
+/* Shorten the giving section without hiding any published instructions. */
+#give {padding-block:clamp(32px,4vw,56px);}
+#give h2 {font-size:clamp(32px,3.5vw,48px);margin-bottom:12px;}
+#give .eyebrow {margin-bottom:11px;}
+#give #give-info-text {font-size:clamp(15px,1.15vw,17px);line-height:1.55;}
+#give .give-actions-stack {margin-top:16px;}
+#give .give-actions-stack .btn {min-height:44px;padding-block:9px;}
+#give .give-photo img {aspect-ratio:2.2/1;}
+#give .give-options {margin-top:clamp(18px,2.8vw,33px);padding:clamp(14px,2.5vw,26px);}
+#give .give-options-head {margin-bottom:12px;}
+#give .give-options-head h3 {font-size:clamp(25px,2.7vw,34px);}
+#give .pay-card {padding:clamp(12px,1.5vw,17px);}
+#give .pay-head {gap:10px;margin-bottom:8px;}
+#give .pay-head h4 {font-size:clamp(19px,1.75vw,23px);}
+#give .pay-icon {width:38px;height:38px;flex-basis:38px;}
+#give .pay-icon svg {width:21px;height:21px;}
+#give .pay-row {padding-block:8px;}
+#give .give-options-footer {margin-top:10px;padding-top:7px;}
+#give .support-pathways {margin-top:21px;gap:12px;}
+#give .support-pathway {padding:16px;gap:9px;}
+#give .support-pathway h3 {font-size:clamp(21px,2.2vw,26px);margin-bottom:5px;}
+@media(max-width:760px){
+  #give>.container.reveal {gap:13px;}
+  #give :is(.give-options,.support-pathways) {margin-top:0;}
+  #give .give-photo img {aspect-ratio:2.75/1;}
+  #give .give-photo {margin-top:5px;}
+}
+
+/* A tighter homepage rhythm without shrinking controls or hiding content. */
+.public-home #main > :is(#about,#foundation,#sermons,#events,#gallery,#contact) {
+  padding-block:clamp(34px,4vw,58px);
+}
+.public-home #main > #verse {padding-block:clamp(30px,3.5vw,46px);}
+.public-home #events .ministry-pathways {margin-bottom:clamp(24px,3.5vw,44px);}
+.public-home #events :is(.weekly,.past-events,#events-calendar) {margin-top:clamp(18px,3vw,30px);}
+@media(max-width:760px) {
+  .public-home #main > :is(#about,#foundation,#sermons,#events,#gallery,#contact) {padding-block:32px;}
+  .public-home #main > #verse {padding-block:28px;}
+  .public-home #foundation .foundation-card {padding:19px 16px;}
+  .public-home #events .pathways-grid {gap:10px;}
+}
