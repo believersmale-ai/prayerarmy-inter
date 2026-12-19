@@ -974,16 +974,19 @@
   function gateDisplayPanel() {
     if (!can("security")) return "";
     return `<details id="gate-display-settings" class="gate-arrivals-panel">
-      <summary><strong>Kiosk display settings</strong><span>Welcome text and notice</span></summary>
+      <summary><strong>Kiosk display settings</strong><span>Welcome, notice and background</span></summary>
       <div class="gate-arrivals-body">
-        <p class="muted">These words appear on authorized entrance tablets. Leave a field blank to use the app default or hide the notice. Do not include personal details.</p>
+        <p class="muted">This display is visible to visitors. Leave a field blank to use the app default or hide the notice. Do not include personal details.</p>
         <form id="gate-display-form" autocomplete="off">
           <fieldset id="gate-display-fields" class="form-grid" disabled>
             <label>Welcome title <input name="title" maxlength="60"></label>
             <label>Welcome message <input name="message" maxlength="160"></label>
             <label>Short notice <input name="notice" maxlength="100"></label>
+            <label>Public background photo path <input name="background_url" maxlength="180" placeholder="/assets/uploads/photo.jpg"></label>
+            <label>Choose a public photo to upload <input name="background_upload" type="file" accept="image/jpeg,image/png,image/webp"></label>
           </fieldset>
           <p id="gate-display-result" role="status" aria-live="polite"></p>
+          <p class="muted">Use a JPG, PNG or WebP up to 1 MB. The upload is public; it appears on the kiosk only after Save. Clear the photo path to restore the founder image.</p>
           <div class="actions"><button type="submit" class="button primary" disabled>Save kiosk display</button></div>
         </form>
       </div></details>`;
@@ -994,10 +997,31 @@
     const notice = $("#gate-display-result", panel);
     const button = form.querySelector("button");
     const fields = $("#gate-display-fields", panel);
-    const keys = ["title", "message", "notice"];
+    const keys = ["title", "message", "notice", "background_url"];
     let loading = false;
     const populate = ({ display }) => {
       for (const key of keys) form.elements.namedItem(key).value = display[key] || "";
+    };
+    const upload = form.elements.namedItem("background_upload");
+    upload.onchange = async () => {
+      const selected=upload.files?.[0];
+      if(!selected||loading)return;
+      if(!["image/jpeg","image/png","image/webp"].includes(selected.type)||selected.size>1024*1024){
+        upload.value=""; notice.textContent="Choose a JPG, PNG, or WebP photo up to 1 MB."; return;
+      }
+      const payload=new FormData();
+      payload.append("files",selected);
+      loading=true; button.disabled=fields.disabled=true;
+      notice.textContent="Uploading the public photo…";
+      try {
+        const response=await fetch("/api/upload",{method:"POST",credentials:"same-origin",body:payload});
+        if(!response.ok)await responseError(response);
+        const result=await response.json(), path=result.files?.[0]?.url;
+        if(!path||typeof path!=="string")throw new Error("The photo did not return a usable path.");
+        form.elements.namedItem("background_url").value="/"+path.replace(/^\//,"");
+        notice.textContent="Photo ready. Select Save kiosk display to publish it to the entrance devices.";
+      } catch(error){notice.textContent=error.message;}
+      finally{upload.value="";loading=false;button.disabled=fields.disabled=false;}
     };
     panel.addEventListener("toggle", async () => {
       if (!panel.open || loading) return;
@@ -1020,7 +1044,7 @@
       notice.textContent = "Saving display settings…";
       try {
         populate(await api("/gate-display", { method: "PUT", body }));
-        notice.textContent = "Saved. Authorized tablets pick up the text when they next check in with the server.";
+        notice.textContent = "Saved. Authorized entrance devices pick up the welcome display automatically.";
       } catch (error) { notice.textContent = error.message; }
       finally { loading = false; button.disabled = fields.disabled = false; }
     };
