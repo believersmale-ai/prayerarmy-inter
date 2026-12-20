@@ -2463,7 +2463,8 @@ export function createChurchManagement(store, staff) {
     }),
   );
   const gateRouter = createChurchGate(store, { admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
-  registerManagedGate(store, { gate: gateRouter, admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
+  let visitorProfilesReady = false;
+  registerManagedGate(store, { visitorProfileReady: () => visitorProfilesReady, gate: gateRouter, admin: router, permit, idOf, audit, transaction: attendanceTransaction, pageOf, view });
   const initialize = async () => {
     for (const migration of [
       "006_church_management.sql",
@@ -2476,6 +2477,7 @@ export function createChurchManagement(store, staff) {
       "019_church_gate_headcount.sql",
       "022_church_session_kind.sql",
       "023_church_gate_schedule.sql",
+      "026_church_gate_visitor_profiles.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),
@@ -2488,6 +2490,7 @@ export function createChurchManagement(store, staff) {
         .filter(Boolean))
         await store.db.query(statement);
     }
+    visitorProfilesReady = true;
   };
   return { router, memberRouter, gateRouter, initialize };
 }
