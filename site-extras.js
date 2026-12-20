@@ -149,7 +149,7 @@
         Results come from /api/search, which only ever returns public data.
      --------------------------------------------------------------------- */
   const dlg = $('#site-search'), input = $('#site-search-input'), out = $('#site-search-results');
-  const TYPE_LABEL = { sermon: 'Sermons', event: 'Events', announcement: 'Announcements', ministry: 'About the ministry' };
+  const TYPE_LABEL = { sermon: 'Sermons', blog: 'Blog', event: 'Events', announcement: 'Announcements', ministry: 'About the ministry' };
   let searchTimer = null, searchSeq = 0;
 
   const showHint = (msg) => { out.innerHTML = `<p class="ss-hint">${escapeHtml(msg)}</p>`; };

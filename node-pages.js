@@ -1,3 +1,4 @@
+import { blogPages } from "./node-blog.js";
 import { readFile } from "node:fs/promises";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { stat } from "node:fs/promises";
@@ -20,8 +21,8 @@ const PAGES = {
   terms: "/terms",
 };
 const PUBLIC_SITE_ORIGIN = "https://prayerarmyinternational.com";
-// The Academy landing page has its own route, outside the shared PAGES renderer.
-const PUBLIC_SITEMAP_PATHS = [...Object.values(PAGES), "/academy"];
+// Academy and blog pages have their own routes outside the shared PAGES renderer.
+const PUBLIC_SITEMAP_PATHS = [...Object.values(PAGES), "/academy", ...blogPages.keys()];
 // Only publish video markup for actual public media with publisher-supplied metadata.
 function videoSource(media, link, abs) {
   const raw = media || link;
@@ -59,6 +60,9 @@ export function registerPages(
   app,
   { content, store, root, uploadsDir, getFallbackSettings },
 ) {
+  for (const [path, html] of blogPages) {
+    app.get(path, (_req, res) => res.type("html").send(html));
+  }
   const origin = (req) => {
     const host = req.get("host") || "localhost";
     check(/^[a-z0-9.[\]:-]+$/i.test(host), 400, "Invalid host");

@@ -88,17 +88,18 @@
       const image = brand.querySelector('img');
       if (image) setLogo(image, image.getAttribute('src'));
     });
-    // The public Academy page does not run the homepage controller.
-    // Fetch only its public branding source, leaving every learning action intact.
+    // The Academy and blog do not run the homepage controller.
+    // Resolve uploaded logo paths from the site root, including on nested posts.
     const independent = [...document.querySelectorAll('[data-pai-brand-settings]')];
     if (!independent.length) return;
     fetch('/api/settings', { cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(settings => {
         if (!settings?.general?.logoUrl) return;
+        const logoUrl = new URL(settings.general.logoUrl, location.origin + "/").href;
         independent.forEach(brand => {
           const image = brand.querySelector('img');
-          const resolved = setLogo(image, settings.general.logoUrl);
+          const resolved = setLogo(image, logoUrl);
           if (resolved) {
             const favicon = document.querySelector('link[rel="icon"]');
             if (favicon) favicon.href = resolved;
