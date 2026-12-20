@@ -222,16 +222,21 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     const profile = visitorProfile(body, arrival.kind);
     check(!profile || visitorProfileReady(), 503, "These optional visitor details are currently unavailable. Skip them to check in.");
     const key = hmac((await config()).formSecret, JSON.stringify([id, arrival.phone, normalizedName(arrival.name)]));
-    await transaction(async (c) => {
+    const savedProfile = await transaction(async (c) => {
       const s = await lockSession(id, c), live = await lockWindow(c);
       const device = await getDevice(req.gateDeviceDigest, c, true);
       check(device, 401, authMessage);
       check(s?.state === "open" && Number(s.ongoing) && live?.session_id === id && live?.window_id === windowId && Number(live.ongoing), 409, stale);
       const duplicate = await one(
-        "SELECT id FROM church_gate_managed_arrivals WHERE session_id=? AND (request_id=? OR identity_digest=?) LIMIT 1",
+        "SELECT id, request_id, identity_digest FROM church_gate_managed_arrivals WHERE session_id=? AND (request_id=? OR identity_digest=?) LIMIT 1",
         [id, arrival.requestId, key], c,
       );
-      if (duplicate) return;
+      if (duplicate) {
+        // Confirm only an exact retry; do not update the first arrival or acknowledge unsaved details.
+        if (!profile || duplicate.request_id !== arrival.requestId || duplicate.identity_digest !== key) return false;
+        const previous = await one("SELECT locality, occupation FROM church_gate_visitor_profiles WHERE arrival_id=?", [duplicate.id], c);
+        return !!previous && previous.locality === profile[0] && previous.occupation === profile[1];
+      }
       const recent = await one(
         "SELECT COUNT(*) n FROM church_gate_managed_arrivals WHERE session_id=? AND arrived_at>DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE)", [id], c,
       );
@@ -249,7 +254,8 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
         "INSERT INTO church_gate_arrival_breakdown(arrival_id,adult_men,adult_women,children,unspecified) VALUES (?,?,?,?,?)",
         [arrivalId, ...breakdown], c,
       );
+      return Boolean(profile);
     });
-    res.json({ message: "Check-in received. Welcome!", ...(profile ? { visitorProfileAccepted: true } : {}) });
+    res.json({ message: "Check-in received. Welcome!", ...(savedProfile ? { visitorProfileAccepted: true } : {}) });
   }));
 }
