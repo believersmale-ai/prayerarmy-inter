@@ -250,6 +250,6 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
         [arrivalId, ...breakdown], c,
       );
     });
-    res.json({ message: "Check-in received. Welcome!" });
+    res.json({ message: "Check-in received. Welcome!", ...(profile ? { visitorProfileAccepted: true } : {}) });
   }));
 }
