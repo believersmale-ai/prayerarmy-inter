@@ -48,3 +48,6 @@
 }
 #footer.footer-reimagined .footer-bmt-credit img{display:block;flex:none;width:100px;height:auto}
 #footer.footer-reimagined .footer-bmt-credit span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:380px){
+ #footer.footer-reimagined .footer-bmt-credit{padding-inline-end:44px}
+}
