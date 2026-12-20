@@ -2,8 +2,10 @@ User-agent: *
 Disallow: /admin
 Disallow: /manage
 Disallow: /portal
+Disallow: /member
+Disallow: /church
 Disallow: /api/
 Disallow: /uploads/
 Allow: /
 
-Sitemap: https://YOUR-DOMAIN.com/sitemap.xml
+Sitemap: https://prayerarmyinternational.com/sitemap.xml
