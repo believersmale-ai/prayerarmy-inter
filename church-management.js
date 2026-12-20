@@ -2477,7 +2477,6 @@ export function createChurchManagement(store, staff) {
       "019_church_gate_headcount.sql",
       "022_church_session_kind.sql",
       "023_church_gate_schedule.sql",
-      "026_church_gate_visitor_profiles.sql",
     ]) {
       const sql = await readFile(
         new URL("./migrations/" + migration, import.meta.url),
@@ -2490,7 +2489,14 @@ export function createChurchManagement(store, staff) {
         .filter(Boolean))
         await store.db.query(statement);
     }
-    visitorProfilesReady = true;
+    try {
+      const visitorSchema = await readFile(new URL("./migrations/026_church_gate_visitor_profiles.sql", import.meta.url), "utf8");
+      await store.db.query(visitorSchema.replace(/^--.*$/gm, "").trim());
+      await store.db.query("SELECT arrival_id, locality, occupation FROM church_gate_visitor_profiles LIMIT 0");
+      visitorProfilesReady = true;
+    } catch {
+      console.warn("Optional entrance visitor details are unavailable; regular check-in remains enabled.");
+    }
   };
   return { router, memberRouter, gateRouter, initialize };
 }
