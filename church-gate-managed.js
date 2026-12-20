@@ -14,6 +14,22 @@ const queryLive = `SELECT w.session_id,w.window_id,w.ends_at,s.title,s.location,
   WHERE w.singleton=1 AND w.window_id IS NOT NULL AND s.state='open'
     AND w.ends_at>UTC_TIMESTAMP() AND s.ends_at>UTC_TIMESTAMP()`;
 const breakdownKeys = ["adult_men", "adult_women", "children", "unspecified"];
+const visitorProfile = (body, kind) => {
+  const read = (key, label) => {
+    const value = body[key];
+    if (value === undefined || value === null) return null;
+    check(typeof value === "string" && value.length <= 160 &&
+      !/[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(value),
+      400, label + " must be a single line, up to 80 characters");
+    const text = value.trim();
+    check([...text].length <= 80, 400, label + " must be up to 80 characters");
+    return text || null;
+  };
+  const locality = read("visitorLocality", "Town or neighbourhood");
+  const occupation = read("visitorOccupation", "Occupation");
+  check(kind === "visitor" || (!locality && !occupation), 400, "Visitor details are for visitor check-in only");
+  return locality || occupation ? [locality, occupation] : null;
+};
 const groupBreakdown = (source, size) => {
   if (source === undefined) return null; // Older apps report only the total.
   const value = object(source);
@@ -33,7 +49,7 @@ const named = route(async (req, _res, next) => {
   next();
 });
 
-export function registerManagedGate(store, { gate, admin, permit, idOf, audit, transaction, pageOf, view }) {
+export function registerManagedGate(store, { gate, admin, permit, idOf, audit, transaction, pageOf, view, visitorProfileReady }) {
   const { one, query, config, rate } = store;
   const gateStaff = [noCache, permit("attendance_manage"), named];
   const provisioning = [noCache, permit("security"), named];
@@ -149,11 +165,14 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
   admin.get("/sessions/:id/gate-managed-arrivals", ...gateStaff, route(async (req, res) => {
     const id = idOf(req.params.id), { page, limit } = pageOf(req.query);
     check(await one("SELECT id FROM church_sessions WHERE id=?", [id]), 404, "Service session not found");
+    const profileReady = visitorProfileReady();
     const rows = await query(
       `SELECT a.id,a.display_name,a.phone_last4,a.declared_kind,a.headcount,a.arrived_at,
           COALESCE(d.adult_men,0) adult_men,COALESCE(d.adult_women,0) adult_women,COALESCE(d.children,0) children,
           COALESCE(d.unspecified,a.headcount) unspecified
+          ${profileReady ? ", p.locality, p.occupation" : ""}
         FROM church_gate_managed_arrivals a LEFT JOIN church_gate_arrival_breakdown d ON d.arrival_id=a.id
+        ${profileReady ? "LEFT JOIN church_gate_visitor_profiles p ON p.arrival_id=a.id AND a.declared_kind='visitor'" : ""}
         WHERE a.session_id=? ORDER BY a.arrived_at DESC,a.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`, [id],
     );
     const summary = await one(
@@ -167,6 +186,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
       arrivals: rows.map((row) => ({
         id: row.id, display_name: row.display_name, phone_last4: row.phone_last4, declared_kind: row.declared_kind,
         headcount: Number(row.headcount), arrived_at: view(row).arrived_at, breakdown: breakdownResponse(row),
+        ...(row.locality || row.occupation ? { visitorLocality: row.locality, visitorOccupation: row.occupation } : {}),
         source: "managed_device_self_reported", status: "unverified",
       })),
       summary: { arrivals: total, headcount: Number(summary.headcount || 0), breakdown: breakdownResponse(summary) },
@@ -189,6 +209,7 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     res.json({
       ...(live ? {
         active: true, session_id: live.session_id, window_id: live.window_id,
+        ...(visitorProfileReady() ? { capabilities: { visitorProfile: true } } : {}),
         event: {title:live.title,kind:live.kind,location:live.location??null,starts_at:view(live).starts_at},
       } : { active: false }),
       ...(display ? { display } : {}),
@@ -198,6 +219,8 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
     check(req.is("application/json"), 400, "Send a JSON check-in");
     const body = object(req.body), id = idOf(body.session_id), windowId = idOf(body.window_id);
     const arrival = parseGateArrival(body), breakdown = groupBreakdown(body.breakdown, arrival.size);
+    const profile = visitorProfile(body, arrival.kind);
+    check(!profile || visitorProfileReady(), 503, "These optional visitor details are currently unavailable. Skip them to check in.");
     const key = hmac((await config()).formSecret, JSON.stringify([id, arrival.phone, normalizedName(arrival.name)]));
     await transaction(async (c) => {
       const s = await lockSession(id, c), live = await lockWindow(c);
@@ -217,6 +240,10 @@ export function registerManagedGate(store, { gate, admin, permit, idOf, audit, t
       await query(
         "INSERT INTO church_gate_managed_arrivals(id,session_id,window_id,device_id,request_id,identity_digest,display_name,phone_last4,declared_kind,headcount,arrived_at) VALUES (?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())",
         [arrivalId, id, windowId, device.id, arrival.requestId, key, arrival.name, arrival.phone.slice(-4), arrival.kind, arrival.size], c,
+      );
+      if (profile) await query(
+        "INSERT INTO church_gate_visitor_profiles(arrival_id,locality,occupation) VALUES (?,?,?)",
+        [arrivalId, ...profile], c,
       );
       if (breakdown) await query(
         "INSERT INTO church_gate_arrival_breakdown(arrival_id,adult_men,adult_women,children,unspecified) VALUES (?,?,?,?,?)",
