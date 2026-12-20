@@ -19,6 +19,41 @@ const PAGES = {
   privacy: "/privacy",
   terms: "/terms",
 };
+const PUBLIC_SITE_ORIGIN = "https://prayerarmyinternational.com";
+// The Academy landing page has its own route, outside the shared PAGES renderer.
+const PUBLIC_SITEMAP_PATHS = [...Object.values(PAGES), "/academy"];
+// Only publish video markup for actual public media with publisher-supplied metadata.
+function videoSource(media, link, abs) {
+  const raw = media || link;
+  if (!raw) return {};
+  const address = abs(raw);
+  if (!address) return {};
+  const parsed = new URL(address);
+  if (/\.(mp4|webm|ogv|mov|m4v)$/i.test(parsed.pathname))
+    return { contentUrl: address };
+  if (media) return {}; // The watch UI renders media_url as a direct file.
+  const host = parsed.hostname.toLowerCase();
+  let id;
+  if (host === "youtu.be") id = /^\/([\w-]{11})\/?$/.exec(parsed.pathname)?.[1];
+  if (["youtube.com", "www.youtube.com", "m.youtube.com", "www.youtube-nocookie.com"].includes(host)) {
+    id = parsed.pathname === "/watch"
+      ? parsed.searchParams.get("v")
+      : /^\/(?:embed|shorts|live)\/([\w-]{11})\/?$/.exec(parsed.pathname)?.[1];
+  }
+  if (/^[\w-]{11}$/.test(id || ""))
+    return { embedUrl: `https://www.youtube.com/embed/${id}` };
+  if (["vimeo.com", "www.vimeo.com", "player.vimeo.com"].includes(host)) {
+    const clip = /^\/(?:video\/)?(\d+)\/?$/.exec(parsed.pathname)?.[1];
+    if (clip) return { embedUrl: `https://player.vimeo.com/video/${clip}` };
+  }
+  return {};
+}
+function videoUploadDate(value) {
+  if (value instanceof Date) return Number.isFinite(+value) ? value.toISOString() : "";
+  const text = String(value || "");
+  const date = /^\d{4}-\d{2}-\d{2}(?:$|T)/.test(text) && Number.isFinite(Date.parse(text));
+  return date ? text : "";
+}
 const PROTOCOL = "2025-06-18";
 export function registerPages(
   app,
@@ -214,18 +249,30 @@ export function registerPages(
         {
           "@type": "ItemList",
           name: "Sermons",
-          itemListElement: messages.map((m, i) => ({
-            "@type": "ListItem",
-            position: i + 1,
-            item: {
-              "@type": m.media_type === "audio" ? "AudioObject" : "VideoObject",
-              name: m.title,
-              description: plain(m.description),
-              url: `${o}/?m=${encodeURIComponent(m.id)}`,
-              ...(m.media_url ? { contentUrl: abs(m.media_url) } : {}),
-              ...(m.created_at ? { uploadDate: m.created_at } : {}),
-            },
-          })),
+          itemListElement: messages.map((m, i) => {
+            const url = `${o}/?m=${encodeURIComponent(m.id)}`;
+            const title = plain(m.title);
+            const description = plain(m.description);
+            const entry = { "@type": "ListItem", position: i + 1, url, name: title };
+            if (m.media_type === "audio") {
+              entry.item = {
+                "@type": "AudioObject", name: title, description, url,
+                ...(m.media_url ? { contentUrl: abs(m.media_url) } : {}),
+                ...(m.created_at ? { uploadDate: m.created_at } : {}),
+              };
+              return entry;
+            }
+            const thumbnailUrl = m.thumbnail_url && abs(m.thumbnail_url);
+            const uploadDate = videoUploadDate(m.created_at);
+            const source = videoSource(m.media_url, m.link, abs);
+            if (title && thumbnailUrl && uploadDate && (source.contentUrl || source.embedUrl)) {
+              entry.item = {
+                "@type": "VideoObject", name: title, description, url,
+                thumbnailUrl, uploadDate, ...source,
+              };
+            }
+            return entry;
+          }),
         },
         {
           "@type": "PodcastSeries",
@@ -427,11 +474,16 @@ export function registerPages(
       /<script type="application\/ld\+json">[\s\S]*?<\/script>/g,
       "",
     );
+    const canonicalOrigin = /^https?:\/\/(?:www\.)?prayerarmyinternational\.com(?::[0-9]+)?$/i.test(f.o)
+      ? PUBLIC_SITE_ORIGIN : f.o;
+    const canonicalUrl = escape(canonicalOrigin + PAGES[page]);
+    html = html.replace(/(<meta property="og:url" content=")[^"]*(")/i, (_, before, after) =>
+      before + canonicalUrl + after);
     html = html.replace(/<link\b[^>]*rel="canonical"[^>]*>/gi, "");
     html = html.replace(
       "</head>",
       () =>
-        `<link rel="canonical" href="${escape(f.o + PAGES[page])}"><link rel="alternate" type="text/markdown" href="/${page === "home" ? "index" : page}.md">${jsonld}</head>`,
+        `<link rel="canonical" href="${canonicalUrl}"><link rel="alternate" type="text/markdown" href="/${page === "home" ? "index" : page}.md">${jsonld}</head>`,
     );
     res.type("html").send(html);
   });
@@ -468,17 +520,17 @@ export function registerPages(
       res
         .type("text")
         .send(
-          `User-agent: *\nContent-Signal: ${signals}\nAllow: /\nDisallow: /admin\nDisallow: /manage\nDisallow: /portal\nDisallow: /member\nDisallow: /church\nDisallow: /api/\n\nSitemap: ${origin(req)}/sitemap.xml\n`,
+          `User-agent: *\nContent-Signal: ${signals}\nAllow: /\nDisallow: /admin\nDisallow: /manage\nDisallow: /portal\nDisallow: /member\nDisallow: /church\nDisallow: /api/\n\nSitemap: ${PUBLIC_SITE_ORIGIN}/sitemap.xml\n`,
         );
     }),
   );
   app.get(
     ["/sitemap.xml", "/api/sitemap.xml"],
     route(async (req, res) => {
-      const o = origin(req),
+      const o = PUBLIC_SITE_ORIGIN,
         rows = await sermons(500);
       const urls = [
-        ...Object.values(PAGES).map((path) => ({ url: o + path })),
+        ...PUBLIC_SITEMAP_PATHS.map((path) => ({ url: o + path })),
         ...rows.map((m) => ({
           url: `${o}/?m=${encodeURIComponent(m.id)}`,
           date: String(m.created_at).slice(0, 10),

@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import express from "express";
+import { registerPages } from "../node-pages.js";
+
+const origin = "https://prayerarmyinternational.com";
+
+test("robots and sitemap use the public origin and expose only canonical public destinations", async (t) => {
+  const app = express();
+  registerPages(app, {
+    content: {
+      settings: async () => ({seo: {contentSignals: "search=yes, ai-input=no, ai-train=no"}}),
+      publicRows: async (kind) => {
+        assert.equal(kind, "messages");
+        return [{id: "public&id", created_at: "2026-12-19T10:00:00Z"}];
+      },
+    },
+    root: process.cwd(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const local = `http://127.0.0.1:${server.address().port}`;
+  const robots = await fetch(local + "/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(robots.headers.get("content-type"), /^text\/plain/);
+  const directives = await robots.text();
+  assert.match(directives, /Content-Signal: search=yes, ai-input=no, ai-train=no/);
+  assert.ok(directives.includes(`Sitemap: ${origin}/sitemap.xml`));
+  for (const route of ["/admin", "/manage", "/portal", "/member", "/church", "/api/"]) {
+    assert.ok(directives.split("\n").includes("Disallow: " + route));
+  }
+  assert.doesNotMatch(directives, /Disallow: \/academy(?:\n|$)/);
+
+  const sitemap = await fetch(local + "/sitemap.xml");
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get("content-type"), /^application\/xml/);
+  const xml = await sitemap.text();
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset /);
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/?m=public%26id"].map((p) => origin + p));
+  assert.match(xml, /<lastmod>2026-12-19<\/lastmod>/);
+  const landingHtml = await readFile(new URL("../academy-landing.html", import.meta.url), "utf8");
+  assert.ok(landingHtml.includes(`rel="canonical" href="${origin}/academy"`));
+  assert.doesNotMatch(landingHtml, /name="robots" content="[^"]*noindex/);
+});
+
+test("homepage marks up only eligible videos and both public hosts declare the apex canonical", async (t) => {
+  const app = express();
+  const created_at = "2026-11-18T20:15:09.000Z";
+  registerPages(app, {
+    content: {
+      settings: async () => ({}),
+      publicRows: async () => [
+        {id: "historical-live", title: "Prophetic & Prayer Service Live", created_at, link: "https://www.youtube.com/live/abcdefghijk"},
+        {id: "channel", title: "Live channel", created_at, link: "https://www.youtube.com/channel/UCLiveChannelExamplexyz/live", thumbnail_url: "/uploads/preview.jpg"},
+        {id: "recorded", title: "Published recording", description: "A Sunday message", created_at, media_type: "video", thumbnail_url: "/uploads/published.jpg", media_url: "/uploads/published.mp4"},
+        {id: "youtube", title: "Published YouTube recording", created_at, thumbnail_url: "/uploads/youtube.jpg", link: "https://www.youtube.com/watch?v=abcdefghijk"},
+        {id: "unknown-date", title: "Missing real date", thumbnail_url: "/uploads/preview.jpg", media_url: "/uploads/content.mp4"},
+        {id: "audio", title: "Audio recording", created_at, media_type: "audio", media_url: "/uploads/recording.mp3"},
+      ],
+    },
+    root: process.cwd(),
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const local = `http://127.0.0.1:${server.address().port}`;
+  const request = async (path, host) => {
+    // Use HTTP requests and a virtual Host header, without resolving live DNS.
+    const { request } = await import("node:http");
+    return new Promise((resolve, reject) => {
+      const req = request(local + path, {headers: {host}}, (res) => {
+        let html = "";
+        res.setEncoding("utf8").on("data", (chunk) => html += chunk);
+        res.on("end", () => resolve(html));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  };
+  for (const host of ["www.prayerarmyinternational.com", "prayerarmyinternational.com"]) {
+    const html = await request("/", host);
+    assert.ok(html.includes(`rel="canonical" href="${origin}/"`));
+    assert.ok(html.includes(`property="og:url" content="${origin}/"`));
+    assert.ok((await request("/about", host)).includes(`rel="canonical" href="${origin}/about"`));
+  }
+  const staging = await request("/", "staging.example.test:8080");
+  assert.ok(staging.includes('rel="canonical" href="http://staging.example.test:8080/"'));
+  assert.ok(staging.includes('property="og:url" content="http://staging.example.test:8080/"'));
+  const structured = JSON.parse(staging.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const entries = structured["@graph"].find((entry) => entry.name === "Sermons").itemListElement;
+  assert.equal(entries.length, 6);
+  for (const index of [0, 1, 4]) assert.equal(entries[index].item, undefined);
+  assert.deepEqual(entries[2].item, {
+    "@type": "VideoObject", name: "Published recording", description: "A Sunday message",
+    url: "http://staging.example.test:8080/?m=recorded",
+    thumbnailUrl: "http://staging.example.test:8080/uploads/published.jpg",
+    uploadDate: created_at, contentUrl: "http://staging.example.test:8080/uploads/published.mp4",
+  });
+  assert.equal(entries[3].item.embedUrl, "https://www.youtube.com/embed/abcdefghijk");
+  assert.equal(entries[3].item.thumbnailUrl, "http://staging.example.test:8080/uploads/youtube.jpg");
+  assert.equal(entries[5].item["@type"], "AudioObject");
+});
