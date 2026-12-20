@@ -128,7 +128,7 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await submit({ ...visitor, kind: "member", visitorLocality: "Sample Town" }, kiosk, 400);
   await submit({ ...visitor, visitorLocality: "a".repeat(81) }, kiosk, 400);
   await submit({ ...visitor, visitorOccupation: { type: "sample" } }, kiosk, 400);
-  await submit({ ...visitor, visitorOccupation: "One\\nTwo" }, kiosk, 400);
+  await submit({ ...visitor, visitorOccupation: "One" + String.fromCharCode(10) + "Two" }, kiosk, 400);
   const optional = { ...visitor, request_id: randomUUID(), name: "Fixture Visitor Without Details" };
   await submit(optional, kiosk);
   const visitorResponse = (await submit({ ...visitor, visitorLocality: "  Sample Town ", visitorOccupation: " Trader  " }, kiosk)).data;
