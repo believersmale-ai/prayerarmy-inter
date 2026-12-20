@@ -41,13 +41,22 @@
  #footer.footer-reimagined .footer-location{grid-column:auto}
 }
 
-/* A secondary credit, separate from the church's editable footer message. */
+/* Developer attribution has a dedicated row, separate from ministry and legal content. */
 #footer.footer-reimagined .footer-bmt-credit{
- display:flex;flex:1 0 100%;align-items:center;gap:12px;
- min-width:0;max-width:100%;font-size:12px;line-height:1.45;color:#b8c3d0;
+ display:flex;flex:1 0 100%;align-items:center;justify-content:center;align-self:stretch;
+ gap:14px;min-width:0;width:100%;max-width:100%;padding:15px 0 3px;
+ box-sizing:border-box;border-top:1px solid rgba(255,255,255,.14);
+ font-size:12px;line-height:1.45;color:#b8c3d0;
 }
-#footer.footer-reimagined .footer-bmt-credit img{display:block;flex:none;width:88px;height:auto;padding:2px;border-radius:2px;background:#fff}
-#footer.footer-reimagined .footer-bmt-credit span{min-width:0;overflow-wrap:anywhere}
+#footer.footer-reimagined .footer-bmt-credit img{display:block;flex:none;width:104px;height:auto;padding:4px;border-radius:4px;background:#fff;box-sizing:border-box}
+#footer.footer-reimagined .footer-bmt-credit p{margin:0;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.45;color:#b8c3d0}
+#footer.footer-reimagined .footer-bmt-credit strong{display:block;font-size:14px;line-height:1.4;font-weight:600;color:#fff}
+@media(max-width:650px){
+ #footer.footer-reimagined .footer-bmt-credit{gap:12px;padding:12px 0 3px}
+ #footer.footer-reimagined .footer-bmt-credit img{width:88px}
+ #footer.footer-reimagined .footer-bmt-credit p{font-size:11px}
+ #footer.footer-reimagined .footer-bmt-credit strong{font-size:12px}
+}
 @media(max-width:380px){
- #footer.footer-reimagined .footer-bmt-credit{padding-inline-end:44px}
+ #footer.footer-reimagined .footer-bmt-credit{padding-inline-end:36px}
 }
