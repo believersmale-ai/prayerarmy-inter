@@ -133,7 +133,10 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await submit(optional, kiosk);
   const visitorResponse = (await submit({ ...visitor, visitorLocality: "  Sample Town ", visitorOccupation: " Trader  " }, kiosk)).data;
   assert.deepEqual(visitorResponse, { message: "Check-in received. Welcome!", visitorProfileAccepted: true });
-  await submit({ ...visitor, visitorLocality: "Should not replace", visitorOccupation: "Should not replace" }, kiosk);
+  assert.equal((await submit({ ...visitor, visitorLocality: "Sample Town", visitorOccupation: "Trader" }, kiosk)).data.visitorProfileAccepted, true);
+  assert.equal((await submit({ ...visitor, visitorLocality: "Should not replace", visitorOccupation: "Should not replace" }, kiosk)).data.visitorProfileAccepted, undefined);
+  assert.equal((await submit({ ...visitor, request_id: randomUUID(), visitorLocality: "Sample Town", visitorOccupation: "Trader" }, kiosk)).data.visitorProfileAccepted, undefined);
+  assert.equal((await submit({ ...optional, visitorLocality: "Not accepted on a prior receipt" }, kiosk)).data.visitorProfileAccepted, undefined);
   const visitorRows = (await privateRows(household.id)).data;
   const savedProfile = visitorRows.arrivals.find(row => row.display_name === visitor.name);
   assert.equal(savedProfile.visitorLocality, "Sample Town");
