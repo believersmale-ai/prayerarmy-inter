@@ -50,6 +50,8 @@
 .post-meta time { border-left: 1px solid currentColor; padding-left: 14px; font-size: 14px; font-weight: 500; letter-spacing: normal; text-transform: none; }
 .post-banner .post-meta { color: var(--pai-gold-light); }
 .post-banner h1 { font-size: clamp(34px, 3.8vw, 53px); }
+.post-author { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
+.post-banner .post-author { color: var(--pai-gold-light); }
 .post-summary { margin-block: 20px; font-size: 17px; color: #3d4d61; }
 .read-link { display: inline-flex; align-items: center; gap: 14px; color: var(--pai-ink); padding-block: 8px; border-bottom: 2px solid var(--pai-gold); font-weight: 700; }
 .blog-list a:is(:hover, :focus-visible) .read-link { border-color: var(--pai-ink); }
@@ -63,6 +65,19 @@
 .post-body > p:first-child { font: 500 clamp(22px, 2.2vw, 27px)/1.55 var(--pai-serif); color: var(--pai-ink); }
 .post-body h2 { margin: 1.45em 0 .56em; color: var(--pai-ink); font-size: clamp(26px, 2.65vw, 34px); }
 .post-body a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; color: #74501b; }
+.post-body .scripture-refs {
+  color: #74501b;
+  font-weight: 600;
+  font-size: .92em;
+  padding-left: 14px;
+  border-left: 2px solid var(--pai-gold);
+}
+.post-emphasis {
+  border-block: 1px solid var(--pai-line);
+  padding-block: 1em;
+  color: var(--pai-ink);
+  font: 500 clamp(22px, 2vw, 26px)/1.5 var(--pai-serif);
+}
 .closing-prayer { border-left: 3px solid var(--pai-gold); background: var(--pai-white); margin-block: 2.2em; padding: clamp(20px, 3vw, 36px); }
 .closing-prayer h2 { margin-top: 0; }
 .closing-prayer p { margin: 0; }
