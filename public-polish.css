@@ -1038,16 +1038,97 @@ html{background:var(--pai-night)}
   #give .give-photo {margin-top:5px;}
 }
 
-/* A tighter homepage rhythm without shrinking controls or hiding content. */
-.public-home #main > :is(#about,#foundation,#sermons,#events,#gallery,#contact) {
-  padding-block:clamp(34px,4vw,58px);
+/* One homepage spacing rhythm, without shrinking controls or hiding content. */
+.public-home #main > :is(#announcements,#about,#foundation,#sermons,#live,#events,#gallery,#testimonies,#connect,#give,#locations,#contact) {
+  padding-block:clamp(27px,3.7vw,49px);
 }
-.public-home #main > #verse {padding-block:clamp(30px,3.5vw,46px);}
-.public-home #events .ministry-pathways {margin-bottom:clamp(24px,3.5vw,44px);}
-.public-home #events :is(.weekly,.past-events,#events-calendar) {margin-top:clamp(18px,3vw,30px);}
+/* Override legacy important padding on these two public sections only. */
+.public-home #main > :is(#testimonies,#connect) {padding-block:clamp(27px,3.7vw,49px)!important;}
+.public-home #main > #verse {padding-block:clamp(20px,2.6vw,34px);}
+.public-home #main > section .section-head {margin-bottom:clamp(15px,2.2vw,29px);}
+.public-home #main > #quick-links {padding-block-end:clamp(9px,1.5vw,18px);}
+.public-home #events .ministry-pathways {margin-bottom:clamp(18px,3vw,32px);}
+.public-home #events :is(.weekly,.past-events,#events-calendar) {margin-top:clamp(15px,2.4vw,26px);}
 @media(max-width:760px) {
-  .public-home #main > :is(#about,#foundation,#sermons,#events,#gallery,#contact) {padding-block:32px;}
-  .public-home #main > #verse {padding-block:28px;}
   .public-home #foundation .foundation-card {padding:19px 16px;}
   .public-home #events .pathways-grid {gap:10px;}
+}
+
+/* A calm, readable welcome; slideshow timing remains under the existing church settings. */
+#hero-section .hero-media,
+#hero-section .hero-content > :is(.eyebrow,h1,.hero-copy,.hero-actions,.hero-note) {
+  animation: none;
+}
+#hero-section .hero-carousel-controls button { min-width:44px; min-height:44px; }
+.visitor-welcome { padding-block:clamp(27px,3.7vw,49px); background:#faf6ee; color:#121e2c; }
+.visitor-welcome-inner { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.45fr); gap:clamp(26px,5vw,72px); align-items:start; }
+.visitor-welcome-intro h2 { margin:.2em 0 .35em; font:700 clamp(31px,4.3vw,52px)/1.08 "Playfair Display",Georgia,serif; }
+.visitor-welcome p:not(.eyebrow) { color:#425062; line-height:1.6; margin:.45em 0 .9em; }
+.visitor-welcome-paths { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.visitor-welcome-paths article { padding:clamp(15px,2.2vw,28px); border-radius:14px; background:#fff; }
+.visitor-welcome-paths h3 { font:700 21px/1.25 "Playfair Display",Georgia,serif; margin:0; }
+.visitor-welcome-links { display:flex; flex-wrap:wrap; gap:0 15px; }
+.visitor-welcome-links a { min-height:44px; display:inline-flex; gap:.45em; align-items:center; color:#664915; font-weight:700; text-decoration:underline; text-underline-offset:.2em; }
+@media(max-width:900px) { .visitor-welcome-inner{ grid-template-columns:1fr; } }
+@media(max-width:600px) { .visitor-welcome-paths{ grid-template-columns:1fr; } }
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes pai-welcome-in { from { opacity:.9; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+  #hero-section .hero-content > #hero-heading { animation:pai-welcome-in .4s ease-out both; }
+  .public-home .pai-scroll-enter { animation-timing-function:cubic-bezier(.2,.62,.25,1); animation-duration:.38s; }
+  .visitor-welcome-links a span { transition:transform .16s ease; }
+  .visitor-welcome-links a:is(:hover,:focus-visible) span { transform:translateX(3px); }
+}
+
+/* Optional scroll polish; unsupported browsers and reduced motion see the stable layout. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes pai-visit-arrival {
+      from { opacity: .94; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .visitor-welcome-intro, .visitor-welcome-paths {
+      animation: pai-visit-arrival linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+
+/* One Watch disclosure keeps the live stream and recorded library together. */
+@media(min-width:1280px) {
+  #primary-nav:has(.nav-watch[open]) { overflow:visible; }
+}
+#primary-nav .nav-watch { position:relative; }
+#primary-nav .nav-watch[hidden] { display:none!important; }
+#primary-nav .nav-watch summary {
+  display:flex; align-items:center; gap:.5rem; min-height:44px; cursor:pointer;
+  list-style:none; color:var(--pai-white); font:500 14px/1.4 var(--pai-sans); text-transform:none; letter-spacing:0;
+}
+#primary-nav .nav-watch summary::-webkit-details-marker { display:none; }
+#primary-nav .nav-watch[open] summary svg { transform:rotate(180deg); }
+#primary-nav .nav-watch summary:hover,
+#primary-nav .nav-watch:has(a[aria-current="location"]) summary { color:var(--pai-gold-light); }
+#primary-nav .nav-watch summary:focus-visible { outline:2px solid var(--pai-gold-light); outline-offset:3px; }
+#primary-nav .nav-watch.has-live-service summary::before {
+  content:""; width:.45rem; height:.45rem; border-radius:50%; background:#ff847c;
+}
+#primary-nav .nav-watch-links {
+  position:absolute; top:100%; left:-12px; z-index:2; display:grid;
+  min-width:175px; padding:5px; border:1px solid var(--prophetic-border); border-radius:8px;
+  background:var(--pai-night); box-shadow:0 8px 20px #08101d44;
+}
+#primary-nav .nav-watch:not([open]) .nav-watch-links { display:none; }
+#primary-nav .nav-watch-links a,
+#primary-nav .nav-watch-links .nav-live:not(.is-live) {
+  min-height:44px; display:flex; align-items:center; justify-content:flex-start; margin:0;
+  padding:8px 10px; border:0; border-radius:4px; white-space:normal; text-transform:none; font-size:14px; letter-spacing:0;
+}
+#primary-nav .nav-watch-links a::after { display:none; }
+#primary-nav .nav-watch-links a.pai-off { display:none!important; }
+@media(max-width:1279px) {
+  #primary-nav .nav-watch {border-bottom:1px solid var(--prophetic-border);}
+  #primary-nav .nav-watch summary {justify-content:space-between; min-height:50px; padding:13px 10px; font-size:16px;}
+  #primary-nav .nav-watch.has-live-service summary::before {margin-inline-end:-.1rem;}
+  #primary-nav .nav-watch.has-live-service summary span {margin-inline-end:auto;}
+  #primary-nav .nav-watch-links {position:static; margin:0 8px 8px; background:transparent; border:0; box-shadow:none; padding:0 0 0 7px;}
 }

@@ -197,7 +197,7 @@ const DEFAULT_SETTINGS = {
     "footerTagline": "Raising Generals, Transforming Generations.",
     "aboutExploreLabel": "Explore our foundation",
     "uiText": {
-      "navAbout":"About","navSermons":"Sermons","navLive":"Watch Live","navEvents":"Events","navGallery":"Gallery","navPrayer":"Prayer","navContact":"Contact","navGive":"Give",
+      "navAbout":"About","navWatch":"Watch","navSermons":"Recorded sermons","navLive":"Watch Live","navEvents":"Events","navGallery":"Gallery","navPrayer":"Prayer","navContact":"Contact","navGive":"Give",
       "eventKicker":"UPCOMING PROGRAM","eventButton":"View Event","eventStackBrand":"Prayer Army International","founderCta":"Meet the founder","sermonWatch":"Watch message","sermonMiniWatch":"Watch","livePreviewCaption":"Tap to preview",
       "connectVisitorOption":"I'm a first-time visitor","connectCallbackOption":"Please call me back","connectQuestionOption":"I have a question","connectVolunteerOption":"I want to volunteer (choir, ushers, media, children…)","connectCounselingOption":"I'd like counseling or a pastoral appointment","connectOtherOption":"Something else",
       "sermonSearchPlaceholder":"Search sermons by title, speaker or topic…","podcastLead":"🎧 Prefer to listen on your phone?","podcastButton":"Copy our podcast feed link","podcastTail":"and paste it into Spotify, Apple Podcasts or any podcast app.",
@@ -283,9 +283,16 @@ const showToast = (msg, isSuccess = true) => {
 // Header & mobile nav
 const header = $('.site-header'), nav = $('.nav'), toggle = $('.menu-toggle'), navBackdrop = $('#nav-backdrop');
 const compactNav = matchMedia('(max-width: 1279px)');
+const watchMenu = $('#nav-watch');
+const closeWatchMenu = (restoreFocus = false) => {
+  if (!watchMenu?.open) return;
+  watchMenu.open = false;
+  if (restoreFocus) watchMenu.querySelector('summary')?.focus();
+};
 const setMenu = (open, { restoreFocus = false } = {}) => {
   const o = Boolean(open && compactNav.matches);
   nav?.classList.toggle('open', o);
+  if (!o) closeWatchMenu();
   navBackdrop?.classList.toggle('open', o);
   document.body.classList.toggle('nav-open', o);
   if (toggle) {
@@ -303,7 +310,14 @@ navBackdrop?.addEventListener('click', () => setMenu(false, { restoreFocus: true
 // Delegation includes links inserted by the site manager after the initial load.
 nav?.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && nav?.classList.contains('open')) setMenu(false, { restoreFocus: true });
+  if (e.key !== 'Escape') return;
+  if (watchMenu?.open && watchMenu.contains(document.activeElement)) {
+    e.preventDefault();
+    closeWatchMenu(true);
+  } else if (nav?.classList.contains('open')) setMenu(false, { restoreFocus: true });
+});
+document.addEventListener('click', e => {
+  if (watchMenu?.open && !watchMenu.contains(e.target)) closeWatchMenu();
 });
 header?.addEventListener('focusout', e => {
   if (nav?.classList.contains('open') && e.relatedTarget && !header.contains(e.relatedTarget)) setMenu(false);
@@ -969,7 +983,7 @@ const renderWeekly = (s) => {
                       button2Label, button2Url, style, navLabel, showInMenu }]
    Everything below is written with textContent / validated URLs, so editors can never inject HTML or scripts.
    ========================================================================= */
-const BUILTIN_SECTIONS = ['hero-section', 'quick-links', 'announcements', 'verse', 'about', 'sermons', 'foundation', 'live', 'events',
+const BUILTIN_SECTIONS = ['hero-section', 'quick-links', 'plan-your-visit', 'announcements', 'verse', 'about', 'sermons', 'foundation', 'live', 'events',
   'gallery', 'prayer', 'prayer-wall', 'testimonies', 'connect', 'give', 'locations', 'contact'];
 
 const cleanSectionId = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
@@ -1070,12 +1084,13 @@ const applyLayout = (s) => {
   });
 
   // Menu links follow their section: hidden/unpublished sections disappear from menus and quick links.
-  $$('#primary-nav a[href^="#"], #footer a[href^="#"], .quick-grid a[href^="#"], .ministry-pathways a[href^="#"]').forEach((a) => {
+  $$('#primary-nav a[href^="#"], #footer a[href^="#"], .quick-grid a[href^="#"], .ministry-pathways a[href^="#"], .visitor-welcome-links a[href^="#"]').forEach((a) => {
     const target = document.getElementById(a.getAttribute('href').slice(1));
     const off = !!target && target.classList.contains('pai-off');
     a.classList.toggle('pai-off', off);
     const li = a.closest('li'); if (li) li.classList.toggle('pai-off', off);
   });
+  if (watchMenu) watchMenu.hidden = !watchMenu.querySelector('a:not(.pai-off)');
   const nav = $('#primary-nav');
   if (nav) {
     const giveLink = $('.nav-give', nav);
@@ -1115,7 +1130,10 @@ const applySettings = (s) => {
   const uiText = pageCopy.uiText || {};
   document.querySelectorAll('[data-copy-key]').forEach((el) => {
     const value = uiText[el.dataset.copyKey];
-    if (typeof value === 'string') el.textContent = value;
+    if (typeof value === 'string') {
+      el.textContent = el.closest('#nav-watch') && el.dataset.copyKey === 'navSermons' && /^sermons$/i.test(value.trim())
+        ? 'Recorded sermons' : value;
+    }
   });
   document.querySelectorAll('[data-placeholder-key]').forEach((el) => {
     const value = uiText[el.dataset.placeholderKey];
@@ -1277,6 +1295,7 @@ const applySettings = (s) => {
   if (liveDot) liveDot.hidden = !isLive;
   const liveSr = $('#nav-live-sr'); if (liveSr) liveSr.hidden = !isLive;
   $('.nav-live')?.classList.toggle('is-live', isLive);
+  watchMenu?.classList.toggle('has-live-service', isLive);
 
   if (hBtnSecondary) {
     if (isLive) {
