@@ -27,7 +27,7 @@ const publicFiles = new Set([
   'hero-slides.css', 'media-posts.css', 'site-extras.js', 'public-hero-slides.js',
   'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PAI_TEST_CHROMIUM || undefined });
 async function pageWith(width, settings = base, reducedMotion = 'reduce') {
   const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion });
   const errors = [];
@@ -100,6 +100,51 @@ try {
       assert.equal(await nav.isVisible(), true);
       assert.equal(await toggle.isVisible(), false);
     }
+    if (width <= 1279) {
+      await toggle.click();
+      await nav.waitFor({ state: 'visible' });
+    }
+    const watch = page.locator('#nav-watch');
+    const watchButton = watch.locator('summary');
+    assert.equal(await watchButton.innerText(), 'Watch');
+    assert.equal(await watch.locator('a:visible').count(), 0);
+    await watchButton.press('Enter');
+    await watch.locator('a[href="#live"]').waitFor();
+    assert.equal(await watch.locator('a[href="#sermons"]').isVisible(), true);
+    assert.equal(await nav.locator(':scope > a[href="#live"], :scope > a[href="#sermons"]').count(), 0);
+    assert.equal(await watch.locator('a[href="#sermons"]').innerText(), 'Recorded sermons');
+    const visibleAtCenter = await watch.locator('a[href="#sermons"]').evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      return el.contains(hit);
+    });
+    assert.ok(visibleAtCenter, 'Watch submenu is not clipped at ' + width);
+    if (process.env.PAI_PREVIEW_DIRECTORY && (width === 390 || width === 1440)) {
+      await page.screenshot({
+        path: join(process.env.PAI_PREVIEW_DIRECTORY, `Prayer-Army-Watch-${width === 390 ? 'Phone' : 'Desktop'}.png`),
+        animations: 'disabled',
+        ...(width === 1440 ? { clip: { x: 0, y: 0, width, height: 490 } } : {}),
+      });
+    }
+    await watch.locator('a[href="#sermons"]').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await watch.evaluate(el => el.open), false);
+    assert.equal(await watchButton.evaluate(el => el === document.activeElement), true);
+    if (width <= 1279) await page.keyboard.press('Escape');
+    const visitStart = page.getByRole('link', { name: 'Plan your first visit' });
+    assert.equal(await visitStart.getAttribute('href'), '#plan-your-visit');
+    const visit = page.getByRole('region', { name: 'You’re welcome here.' });
+    assert.ok(await visit.isVisible());
+    assert.equal(await visit.getByRole('link', {name: 'Church calendar'}).getAttribute('href'), '#events-calendar');
+    assert.equal(await visit.getByRole('link', {name: 'Contact the church'}).getAttribute('href'), '/contact');
+    assert.equal(await visit.getByRole('link', {name: 'Browse messages'}).getAttribute('href'), '#sermons');
+    assert.equal(await visit.getByRole('link', {name: 'Watch live'}).getAttribute('href'), '#live');
+    assert.match(await visit.innerText(), /Ghana time \(GMT\)/);
+    assert.equal(await page.locator('#hero-heading').evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.equal(await visit.locator('.visitor-welcome-paths').evaluate(el => getComputedStyle(el).animationName), 'none');
+    const sectionPadding = await page.locator('#main > :is(#plan-your-visit,#sermons,#live,#testimonies,#connect)').evaluateAll(sections => sections.map(section => Number.parseFloat(getComputedStyle(section).paddingBlockStart)));
+    assert.equal(sectionPadding.length, 5);
+    assert.ok(sectionPadding.every(padding => padding <= (width <= 760 ? 30 : 50)), 'public sections follow the compact spacing scale at ' + width + ': ' + sectionPadding.join(', '));
     assert.equal(await page.locator('#quick-links a[href="/academy"]').isVisible(), true);
     assert.equal(await page.locator('#quick-links .quick-grid > a:visible').count(), 4);
     assert.equal(await page.locator('#quick-links #hero-btn-visit').getAttribute('href'), '#connect');
@@ -117,6 +162,21 @@ try {
     assert.deepEqual(errors, [], 'Uncaught homepage errors at ' + width);
     await page.close();
   }
+  const welcomeMotion = await pageWith(390, base, 'no-preference');
+  assert.equal(await welcomeMotion.page.locator('#hero-heading').evaluate(el => getComputedStyle(el).animationName), 'pai-welcome-in');
+  await welcomeMotion.page.getByRole('link', { name: 'Plan your first visit' }).click();
+  assert.equal(new URL(welcomeMotion.page.url()).hash, '#plan-your-visit');
+  const visitMotion = await welcomeMotion.page.locator('.visitor-welcome-paths').evaluate(el => ({
+    supported: CSS.supports('animation-timeline', 'view()'),
+    name: getComputedStyle(el).animationName,
+  }));
+  assert.equal(visitMotion.name, visitMotion.supported ? 'pai-visit-arrival' : 'none');
+  if (process.env.PAI_PREVIEW_DIRECTORY) {
+    await welcomeMotion.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await welcomeMotion.page.screenshot({ path: join(process.env.PAI_PREVIEW_DIRECTORY, 'Prayer-Army-Homepage-Preview.png'), animations: 'disabled' });
+    await welcomeMotion.page.locator('#plan-your-visit').screenshot({ path: join(process.env.PAI_PREVIEW_DIRECTORY, 'Prayer-Army-First-Visit-Preview.png'), animations: 'disabled' });
+  }
+  await welcomeMotion.page.close();
   const { page, errors } = await pageWith(390, future);
   assert.equal(await page.locator('#events-track .event-slide').count(), 2);
   assert.equal(await page.locator('#events-track .event-no-poster').count(), 1);

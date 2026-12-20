@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="media-posts.css">
   <link rel="stylesheet" href="hero-slides.css">
   <link rel="stylesheet" href="footer-fix.css">
-  <link rel="stylesheet" href="public-polish.css?v=20261216-scroll">
+  <link rel="stylesheet" href="public-polish.css?v=20261220-visit">
 </head>
 <body class="public-home">
   <a class="skip" href="#main">Skip to content</a>
@@ -53,8 +53,13 @@
       <nav class="nav" id="primary-nav" aria-label="Primary navigation">
         <a href="#hero-section" class="nav-home">Home</a>
         <a href="#about" data-copy-key="navAbout">About</a>
-        <a href="#sermons" data-copy-key="navSermons">Sermons</a>
-        <a class="nav-live" href="#live"><span class="nav-live-indicator" id="nav-live-dot" hidden aria-hidden="true"></span><span data-copy-key="navLive">Watch Live</span><span class="sr-only" id="nav-live-sr" hidden> (broadcasting now)</span></a>
+        <details class="nav-watch" id="nav-watch">
+          <summary><span data-copy-key="navWatch">Watch</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="nav-watch-links">
+            <a class="nav-live" href="#live"><span class="nav-live-indicator" id="nav-live-dot" hidden aria-hidden="true"></span><span data-copy-key="navLive">Watch Live</span><span class="sr-only" id="nav-live-sr" hidden> (broadcasting now)</span></a>
+            <a href="#sermons" data-copy-key="navSermons">Recorded sermons</a>
+          </div>
+        </details>
         <a href="#events" data-copy-key="navEvents">Events</a>
         <a href="#gallery" data-copy-key="navGallery">Gallery</a>
         <a href="/academy" class="nav-academy">Academy</a>
@@ -78,7 +83,8 @@
         <h1 id="hero-heading"><span id="hero-title-main">Raising Generals,</span><br><em id="hero-title-accent">Transforming Generations.</em></h1>
         <p class="hero-copy" id="hero-copy">A prophetic ministry headquartered in the Upper West Region of Ghana, founded by Prophet Suglo Prosper.</p>
         <div class="hero-actions">
-          <a class="btn btn-gold" id="hero-btn-primary" href="#sermons">Watch Sermons <span>→</span></a>
+          <a class="btn btn-gold" href="#plan-your-visit" id="hero-visit-start">Plan your first visit <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" id="hero-btn-primary" href="#sermons">Watch a message <span aria-hidden="true">→</span></a>
           <a class="btn btn-ghost" id="hero-btn-secondary" href="#live">Watch Live</a>
           
         </div>
@@ -93,6 +99,28 @@
         <a href="/academy" class="quick-academy"><span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h5a4 4 0 0 1 4 4v12a4 4 0 0 0-4-4H3zM21 5h-5a4 4 0 0 0-4 4v12a4 4 0 0 1 4-4h5z"/></svg></span><div><b>PAI Academy</b><small>Explore courses and admissions</small></div></a>
         <a href="#give"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.5c0 4.1-8.8 10.2-8.8 10.2S3.2 12.6 3.2 8.5a4.8 4.8 0 0 1 8.8-2.7 4.8 4.8 0 0 1 8.8 2.7z"/></svg></span><div><b>Give</b><small>Support the ministry</small></div></a>
         <a href="#contact" hidden aria-hidden="true"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></span><div><b id="quick4-title">Prayer Request</b><small id="quick4-copy">Let us pray with you</small></div></a>
+      </div>
+    </section>
+
+    <section class="visitor-welcome" id="plan-your-visit" aria-labelledby="visitor-welcome-heading">
+      <div class="container visitor-welcome-inner">
+        <div class="visitor-welcome-intro">
+          <p class="eyebrow dark">YOUR FIRST VISIT</p>
+          <h2 id="visitor-welcome-heading">You’re welcome here.</h2>
+          <p>Whether you’re in Ghana’s Upper West Region or joining from abroad, here’s where to start.</p>
+        </div>
+        <div class="visitor-welcome-paths">
+          <article>
+            <h3>Visit in person</h3>
+            <p>Check upcoming gatherings, then contact the church for directions or questions about your visit.</p>
+            <div class="visitor-welcome-links"><a href="#events-calendar">Church calendar <span aria-hidden="true">→</span></a><a href="/contact">Contact the church <span aria-hidden="true">→</span></a></div>
+          </article>
+          <article>
+            <h3>Join from anywhere</h3>
+            <p>Watch a message at any time, or join a live service. Published service and event times use Ghana time (GMT).</p>
+            <div class="visitor-welcome-links"><a href="#sermons">Browse messages <span aria-hidden="true">→</span></a><a href="#live">Watch live <span aria-hidden="true">→</span></a></div>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -606,7 +634,7 @@
   <button class="return-to-top" id="return-to-top" type="button" aria-label="Back to top" title="Back to top" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
   <div id="toast-container"></div>
   <script src="/public-brand.js?v=20261216-seal"></script>
-  <script src="script.js?v=20261216-scroll"></script>
+  <script src="script.js?v=20261220-watch"></script>
   <script src="site-extras.js"></script>
   <script src="agent-tools.js" defer></script>
   <script src="public-media-posts.js" defer></script>
