@@ -17,6 +17,7 @@ test("Vercel preview contains only public assets and excludes application source
   for (const file of [
     "index.html",
     "blog.html",
+    "blog/ten-types-of-church-members.html",
     "blog/consistent-prayer-life.html",
     "public-blog.css",
     "admin.html",

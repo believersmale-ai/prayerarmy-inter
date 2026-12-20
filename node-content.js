@@ -800,7 +800,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
           .toLowerCase()
           .includes(text.toLowerCase());
     for (const post of blogResults)
-      if (["blog", post.title, post.text].some(matches)) results.push(post);
+      if (["blog", post.title, post.text, post.meta].some(matches)) results.push(post);
     for (const e of [s.event, ...(Array.isArray(s.events) ? s.events : [])])
       if (
         e?.title &&

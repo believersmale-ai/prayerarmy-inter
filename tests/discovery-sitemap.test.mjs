@@ -40,7 +40,7 @@ test("robots and sitemap use the public origin and expose only canonical public 
   const xml = await sitemap.text();
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset /);
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/blog", "/blog/consistent-prayer-life", "/?m=public%26id"].map((p) => origin + p));
+  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/blog", "/blog/ten-types-of-church-members", "/blog/consistent-prayer-life", "/?m=public%26id"].map((p) => origin + p));
   assert.match(xml, /<lastmod>2026-12-19<\/lastmod>/);
   const landingHtml = await readFile(new URL("../academy-landing.html", import.meta.url), "utf8");
   assert.ok(landingHtml.includes(`rel="canonical" href="${origin}/academy"`));
@@ -141,4 +141,29 @@ test("public search returns the post once for its topic and leaves unrelated sea
   assert.equal(results[0].type, "blog");
   assert.equal(results[0].url, "/blog/consistent-prayer-life");
   assert.equal((await content.searchData("unrelated")).results.length, 0);
+});
+
+test("the membership article credits Prophet Suglo Prosper and preserves the ministry byline on the prayer post", async () => {
+  const { blogPages } = await import("../node-blog.js");
+  const { createContent } = await import("../node-content.js");
+  const path = "/blog/ten-types-of-church-members";
+  const name = "Prophet Suglo Prosper";
+  const listing = blogPages.get("/blog");
+  const html = blogPages.get(path);
+  assert.ok(listing.includes(`href="${path}"`));
+  assert.ok(listing.includes("By " + name));
+  assert.ok(html.includes("By " + name));
+  assert.ok(html.includes(`rel="canonical" href="${origin + path}"`));
+  assert.ok(html.includes(`name="author" content="${name}"`));
+  assert.doesNotMatch(html, /17\/12|Prophet Soglo|👇/);
+  const schema = text => JSON.parse(text.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.deepEqual(schema(html).author, { "@type": "Person", name });
+  assert.equal(schema(html).publisher.name, "Prayer Army International");
+  assert.equal(schema(blogPages.get("/blog/consistent-prayer-life")).author["@type"], "Organization");
+  assert.deepEqual([...html.matchAll(/<h2>(\d+)\./g)].map(m => Number(m[1])), [1,2,3,4,5,6,7,8,9,10]);
+  assert.equal([...html.matchAll(/<p class="scripture-refs">[^<]+; [^<]+<\/p>/g)].length, 10);
+  assert.match(html, /Become part of what God is building\./);
+  const content = createContent({ query: async () => [] }, {}, async () => ({ settings: {} }));
+  const { results } = await content.searchData(name);
+  assert.deepEqual(results.map(r => r.url), [path]);
 });
