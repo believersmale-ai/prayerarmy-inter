@@ -132,7 +132,7 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   const optional = { ...visitor, request_id: randomUUID(), name: "Fixture Visitor Without Details" };
   await submit(optional, kiosk);
   const visitorResponse = (await submit({ ...visitor, visitorLocality: "  Sample Town ", visitorOccupation: " Trader  " }, kiosk)).data;
-  assert.deepEqual(visitorResponse, { message: "Check-in received. Welcome!" });
+  assert.deepEqual(visitorResponse, { message: "Check-in received. Welcome!", visitorProfileAccepted: true });
   await submit({ ...visitor, visitorLocality: "Should not replace", visitorOccupation: "Should not replace" }, kiosk);
   const visitorRows = (await privateRows(household.id)).data;
   const savedProfile = visitorRows.arrivals.find(row => row.display_name === visitor.name);
@@ -145,6 +145,10 @@ export async function runManagedGateIntegration({ church, call, db, roles }) {
   await privateRows(household.id, { cookie: roles.usher, expected: 403 });
   const [profileCount] = await db.execute("SELECT COUNT(*) n FROM church_gate_visitor_profiles");
   assert.equal(Number(profileCount[0].n), 1);
+  // Deleting the parent arrival must not leave private details behind.
+  await db.execute("DELETE FROM church_gate_managed_arrivals WHERE id=?", [savedProfile.id]);
+  const [afterDelete] = await db.execute("SELECT COUNT(*) n FROM church_gate_visitor_profiles WHERE arrival_id=?", [savedProfile.id]);
+  assert.equal(Number(afterDelete[0].n), 0);
   await window(household.id, false);
   const scheduled = await service("Scheduled entrance", {starts_at:time(20),ends_at:time(45),auto_checkin:true});
   assert.equal(scheduled.auto_checkin,true);
