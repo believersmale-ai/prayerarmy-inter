@@ -1,3 +1,4 @@
+import { blogResults } from "./node-blog.js";
 import nodemailer from "nodemailer";
 import { sameOrigin } from "./node-auth.js";
 import { timingSafeEqual } from "node:crypto";
@@ -798,6 +799,8 @@ export function createContent(store, staff, getSettings, uploadsDir) {
         String(str || "")
           .toLowerCase()
           .includes(text.toLowerCase());
+    for (const post of blogResults)
+      if (["blog", post.title, post.text].some(matches)) results.push(post);
     for (const e of [s.event, ...(Array.isArray(s.events) ? s.events : [])])
       if (
         e?.title &&

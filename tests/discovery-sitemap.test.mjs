@@ -40,7 +40,7 @@ test("robots and sitemap use the public origin and expose only canonical public 
   const xml = await sitemap.text();
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset /);
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/?m=public%26id"].map((p) => origin + p));
+  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/blog", "/blog/consistent-prayer-life", "/?m=public%26id"].map((p) => origin + p));
   assert.match(xml, /<lastmod>2026-12-19<\/lastmod>/);
   const landingHtml = await readFile(new URL("../academy-landing.html", import.meta.url), "utf8");
   assert.ok(landingHtml.includes(`rel="canonical" href="${origin}/academy"`));
@@ -103,4 +103,42 @@ test("homepage marks up only eligible videos and both public hosts declare the a
   assert.equal(entries[3].item.embedUrl, "https://www.youtube.com/embed/abcdefghijk");
   assert.equal(entries[3].item.thumbnailUrl, "http://staging.example.test:8080/uploads/youtube.jpg");
   assert.equal(entries[5].item["@type"], "AudioObject");
+});
+
+test("the public blog links to the full prayer article without exposing editorial notes", async (t) => {
+  const app = express();
+  registerPages(app, { content: {}, root: process.cwd() });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const local = `http://127.0.0.1:${server.address().port}`;
+  const article = "/blog/consistent-prayer-life";
+  const listing = await fetch(local + "/blog");
+  assert.equal(listing.status, 200);
+  assert.ok((await listing.text()).includes(`href="${article}"`));
+  const response = await fetch(local + article);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/html/);
+  const html = await response.text();
+  assert.ok(html.includes(`rel="canonical" href="${origin + article}"`));
+  assert.doesNotMatch(html, /Primary keyword|Audience:|Tone:|Meta description:/);
+  assert.deepEqual([...html.matchAll(/<h2>(\d)\./g)].map(m => m[1]), [..."1234567"]);
+  assert.match(html, /In Jesus’ name, amen\./);
+  assert.match(html, /Jeremiah 29:13/);
+  assert.match(html, /href="\/#connect">connect with Prayer Army International/);
+  const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(schema["@type"], "BlogPosting");
+  assert.equal(schema.url, origin + article);
+  assert.ok(html.includes(`<h1>${schema.headline}</h1>`));
+  assert.equal((await fetch(local + "/blog/unpublished")).status, 404);
+});
+
+test("public search returns the post once for its topic and leaves unrelated searches alone", async () => {
+  const { createContent } = await import("../node-content.js");
+  const content = createContent({ query: async () => [] }, {}, async () => ({ settings: {} }));
+  const { results } = await content.searchData("Consistent prayer life");
+  assert.equal(results.length, 1);
+  assert.equal(results[0].type, "blog");
+  assert.equal(results[0].url, "/blog/consistent-prayer-life");
+  assert.equal((await content.searchData("unrelated")).results.length, 0);
 });

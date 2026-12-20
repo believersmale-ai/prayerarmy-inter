@@ -1,5 +1,6 @@
 // Vercel is a static preview. Only explicitly public assets belong in its output.
-import { readFile, mkdir, rm, copyFile, readdir } from "node:fs/promises";
+import { blogPages } from "../node-blog.js";
+import { readFile, mkdir, rm, copyFile, readdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 const root = fileURLToPath(new URL("../", import.meta.url)),
@@ -19,6 +20,12 @@ for (const file of files)
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 for (const file of files) await copyFile(join(root, file), join(out, file));
+// Vercel cleanUrls serves these at the same paths as the Node application.
+await mkdir(join(out, "blog"));
+for (const [path, html] of blogPages) {
+  if (!/^\/blog(?:\/[a-z0-9-]+)?$/.test(path)) throw Error("Invalid blog route");
+  await writeFile(join(out, path + ".html"), html);
+}
 const media =
   /\.(png|jpe?g|svg|webp|gif|ico|avif|mp4|webm|mp3|wav|ogg|pdf|woff2?|ttf|srt|vtt)$/i;
 async function assets(source, destination) {

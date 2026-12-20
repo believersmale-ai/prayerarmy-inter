@@ -16,6 +16,9 @@ test("Vercel preview contains only public assets and excludes application source
   assert.equal(config.buildCommand, "node scripts/build-static-preview.mjs");
   for (const file of [
     "index.html",
+    "blog.html",
+    "blog/consistent-prayer-life.html",
+    "public-blog.css",
     "admin.html",
     "church-management.html",
     "member-portal.html",
@@ -31,6 +34,7 @@ test("Vercel preview contains only public assets and excludes application source
     "public-auth.js",
     "church-management.js",
     "node-auth.js",
+    "node-blog.js",
     "migrations",
     "tests",
     "docs",
