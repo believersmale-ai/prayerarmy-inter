@@ -60,3 +60,59 @@
 @media(max-width:380px){
  #footer.footer-reimagined .footer-bmt-credit{padding-inline-end:36px}
 }
+
+/* Compact mobile directory; retain usable touch targets and all unique destinations. */
+.public-home #footer.footer-reimagined .footer-main {
+  gap: clamp(18px, 3vw, 42px);
+  padding-block: 30px 23px;
+}
+.public-home #footer.footer-reimagined .footer-column h4 {margin:0 0 8px}
+.public-home #footer.footer-reimagined .footer-column>a {
+  min-height:44px; display:flex; align-items:center; margin:0!important;
+}
+.public-home #footer.footer-reimagined .footer-location p {margin:0 0 8px;line-height:1.6}
+.public-home #footer.footer-reimagined .footer-lead .footer-brand {margin-bottom:10px}
+.public-home #footer.footer-reimagined .footer-bottom {padding-block:12px 16px; gap:10px 18px}
+.public-home #footer.footer-reimagined .footer-legal {column-gap:16px;row-gap:0}
+.public-home #footer.footer-reimagined #footer-credit {font-size:12px}
+.public-home #footer.footer-reimagined .footer-bmt-credit {
+  justify-content:center;align-items:center;gap:12px;padding:12px 0 0;
+}
+.public-home #footer.footer-reimagined .footer-bmt-credit img {
+  width:96px; padding:3px; border-radius:4px;
+}
+.public-home #footer.footer-reimagined .footer-bmt-credit p {font-size:12px;line-height:1.4}
+.public-home #footer.footer-reimagined .footer-bmt-credit strong {font-size:13px;line-height:1.35}
+@media(max-width:1000px){
+  .public-home #footer.footer-reimagined .footer-lead {padding-bottom:16px}
+  .public-home #footer.footer-reimagined .footer-directory {gap:16px 18px}
+}
+@media(max-width:650px){
+  .public-home #footer.footer-reimagined .footer-main,.public-home #footer.footer-reimagined .footer-bottom {width:calc(100% - 32px)}
+  .public-home #footer.footer-reimagined .footer-main {padding-block:22px 14px;gap:16px}
+  .public-home #footer.footer-reimagined .footer-lead {padding:0 0 14px}
+  .public-home #footer.footer-reimagined .footer-brand {--crest-size:44px;gap:9px}
+  .public-home #footer.footer-reimagined .footer-brand .brand-wordmark strong {font-size:16px}
+  .public-home #footer.footer-reimagined #footer-tagline {font-size:15px;margin:2px 0 5px}
+  .public-home #footer.footer-reimagined .footer-identity-note {margin:0;font-size:13px}
+  .public-home #footer.footer-reimagined .footer-directory {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;padding-top:0}
+  .public-home #footer.footer-reimagined .footer-column h4 {margin-bottom:2px;font-size:14px}
+  .public-home #footer.footer-reimagined .footer-column>a {font-size:14px;min-height:44px;padding:0}
+  .public-home #footer.footer-reimagined .footer-location {grid-column:1/-1;border-top:1px solid var(--prophetic-border);padding-top:12px}
+  .public-home #footer.footer-reimagined .footer-location h4 {margin-bottom:6px}
+  .public-home #footer.footer-reimagined .footer-location p {font-size:13px;line-height:1.55;margin:0 0 5px}
+  .public-home #footer.footer-reimagined .footer-bottom {padding-block:10px 14px;gap:4px;font-size:12px}
+  .public-home #footer.footer-reimagined .footer-legal {gap:0 14px}
+  .public-home #footer.footer-reimagined .footer-legal a {min-height:44px;padding:0}
+  .public-home #footer.footer-reimagined #footer-credit {flex-basis:100%;margin:0 0 8px}
+  .public-home #footer.footer-reimagined .footer-bmt-credit {
+    justify-content:flex-start;gap:10px;padding:10px 54px 0 0;
+  }
+  .public-home #footer.footer-reimagined .footer-bmt-credit img {width:88px}
+  .public-home #footer.footer-reimagined .footer-bmt-credit p {font-size:11px}
+  .public-home #footer.footer-reimagined .footer-bmt-credit strong {font-size:12px}
+}
+@media(max-width:650px){
+  .public-home #footer.footer-reimagined .footer-base{padding:0;margin:0}
+  .public-home #footer.footer-reimagined .footer-bottom{margin:0 auto}
+}

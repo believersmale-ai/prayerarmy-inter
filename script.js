@@ -1537,7 +1537,7 @@ const applySettings = (s) => {
   // Contacts & Socials
   const hqEl = $('#footer-hq-address');
   if (hqEl && s.contact?.address) {
-    hqEl.innerHTML = escapeHtml(s.contact.address).replace(',', '<br>');
+    hqEl.innerHTML = escapeHtml(String(s.contact.address).replace(/^\s*headquarters\s*:\s*/i, '')).replace(',', '<br>');
   }
 
   const cl = $('#contact-lines'), lines = [];
