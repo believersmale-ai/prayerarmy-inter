@@ -16,7 +16,7 @@
     "file-type": "^22.3.0",
     "multer": "^2.5.0",
     "mysql2": "^3.26.5",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^10.6.9",
     "pdfjs-dist": "6.2.108"
   },
   "type": "module",
