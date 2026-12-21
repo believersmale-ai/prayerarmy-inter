@@ -94,3 +94,7 @@
   .blog-page .document-nav nav a:not(.document-home) { display: none; }
   .blog-page .document-nav .document-home { padding: 6px 10px; font-size: 13px; }
 }
+
+/* Practical application lists belong to the article body, not the site navigation. */
+.post-body ul { list-style: disc outside; padding-left: 1.4em; margin-block: .7em 1.2em; }
+.post-body li + li { margin-top: .35em; }

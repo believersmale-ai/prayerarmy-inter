@@ -40,7 +40,7 @@ test("robots and sitemap use the public origin and expose only canonical public 
   const xml = await sitemap.text();
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?><urlset /);
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/blog", "/blog/ten-types-of-church-members", "/blog/consistent-prayer-life", "/?m=public%26id"].map((p) => origin + p));
+  assert.deepEqual(locs, ["/", "/about", "/contact", "/privacy", "/terms", "/academy", "/blog", "/blog/seven-battles-pastors-fight-privately", "/blog/ten-types-of-church-members", "/blog/consistent-prayer-life", "/?m=public%26id"].map((p) => origin + p));
   assert.match(xml, /<lastmod>2026-12-19<\/lastmod>/);
   const landingHtml = await readFile(new URL("../academy-landing.html", import.meta.url), "utf8");
   assert.ok(landingHtml.includes(`rel="canonical" href="${origin}/academy"`));
@@ -178,5 +178,18 @@ test("the membership article credits Prophet Suglo Prosper and preserves the min
   assert.match(html, /Become part of what God is building\./);
   const content = createContent({ query: async () => [] }, {}, async () => ({ settings: {} }));
   const { results } = await content.searchData(name);
-  assert.deepEqual(results.map(r => r.url), [path]);
+  assert.deepEqual(results.map(r => r.url), ["/blog/seven-battles-pastors-fight-privately", path]);
+});
+
+test("seven battles article preserves the seven sections, author, scripture and reflection", async () => {
+  const {blogPages, blogResults} = await import("../node-blog.js");
+  const path = "/blog/seven-battles-pastors-fight-privately";
+  const html = blogPages.get(path);
+  assert.ok(blogPages.get("/blog").includes('href="' + path + '"'));
+  assert.deepEqual([...html.matchAll(/<h2>(\d)\./g)].map(m=>m[1]), [..."1234567"]);
+  assert.equal((html.match(/class="scripture-refs"/g)||[]).length, 8);
+  assert.match(html, /Loyalty does not mean covering wrongdoing/);
+  assert.match(html, /Galatians 6:2/);
+  assert.match(html, /When last did you genuinely check on your pastor/);
+  assert.equal(blogResults.find(r=>r.url===path).meta,"Prophet Suglo Prosper");
 });
