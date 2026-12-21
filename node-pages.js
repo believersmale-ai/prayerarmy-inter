@@ -225,29 +225,10 @@ export function registerPages(
     }
     if (hours.length) church.openingHoursSpecification = hours;
     if (page === "home") {
-      for (const e of events(s)) {
-        const start = new Date(e.start);
-        if (Number.isNaN(start.getTime())) continue;
-        const end = new Date(e.end);
-        out.push({
-          "@type": "Event",
-          name: plain(e.title),
-          startDate: start.toISOString(),
-          ...(!Number.isNaN(end.getTime())
-            ? { endDate: end.toISOString() }
-            : {}),
-          description: plain(e.description),
-          url: abs(e.link || "/#events"),
-          ...(e.venue || f.address
-            ? {
-                location: {
-                  "@type": "Place",
-                  name: plain(e.venue || f.address),
-                },
-              }
-            : {}),
-        });
-      }
+      // Google's Event rich results require a dedicated event-detail page.
+      // The homepage is a calendar and history listing, not an individual
+      // event page. Keep events visible there (and in the Markdown summary),
+      // but don't advertise incomplete or historical Event rich-result data.
       const messages = await sermons(20);
       out.push(
         {
@@ -266,9 +247,15 @@ export function registerPages(
               };
               return entry;
             }
-            const thumbnailUrl = m.thumbnail_url && abs(m.thumbnail_url);
             const uploadDate = videoUploadDate(m.created_at);
             const source = videoSource(m.media_url, m.link, abs);
+            // Match the public player card's real, video-specific YouTube
+            // thumbnail when no custom image was supplied. Only recognized
+            // single-video embed URLs can supply this fallback; never use a
+            // channel, playlist, church logo or generic poster as a thumbnail.
+            const youtubeId = /^https:\/\/www\.youtube\.com\/embed\/([\w-]{11})$/.exec(source.embedUrl || "")?.[1];
+            const thumbnailUrl = abs(m.thumbnail_url) ||
+              (youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : "");
             if (title && thumbnailUrl && uploadDate && (source.contentUrl || source.embedUrl)) {
               entry.item = {
                 "@type": "VideoObject", name: title, description, url,
