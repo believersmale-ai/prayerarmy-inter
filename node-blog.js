@@ -212,6 +212,8 @@ export const blogResults = posts.map(({ url, title, description, author }) => ({
   type: "blog", title, text: description, url, meta: author || "",
 }));
 
+export const blogArticlePaths = new Set(posts.map(post => post.url));
+
 const listing = {
   url: "/blog",
   title: "Blog",
@@ -234,6 +236,36 @@ function postHeader(post, full) {
   </div>`;
 }
 
+function interactiveBody(page) {
+  const headings = [];
+  const body = page.body.replace(/<h2>([^<]+)<\/h2>/g, (_, title) => {
+    const id = "section-" + (headings.length + 1);
+    headings.push({ id, title });
+    return `<h2 id="${id}">${title}</h2>`;
+  });
+  const minutes = Math.max(1, Math.ceil(page.body.replace(/<[^>]+>/g, " ").trim().split(/\s+/).length / 200));
+  return `<div class="reading-bar"><div class="reading-actions">
+    <span class="readtime">${minutes} min read</span><a href="#discussion" class="discussion-link">Discussion</a>
+    <button type="button" id="blog-share" hidden>Share</button><button type="button" id="blog-textsize" aria-label="Larger text" aria-pressed="false" hidden>Aa</button>
+  </div><div class="progress" aria-hidden="true"><i></i></div></div>
+  <div class="post-body"><details class="reader-toc"><summary>In this article <span aria-hidden="true">⌄</span></summary>
+    <ol>${headings.map(h => `<li><a href="#${h.id}">${h.title.replace(/^\d+\. /, "")}</a></li>`).join("")}</ol></details>${body}</div>
+  <section class="reader-discussion" id="discussion" data-article="${page.url}">
+    <div class="kicker">COMMUNITY REFLECTION</div><h2>Join the conversation</h2>
+    <p>What has this message taught you? Share a thoughtful reflection or question with the Prayer Army community.</p>
+    <form id="comment-form" hidden>
+      <label for="blog-name">Your name</label><input id="blog-name" name="name" placeholder="Name or initials" required maxlength="80" autocomplete="name">
+      <label for="blog-comment">Your comment</label><textarea id="blog-comment" name="comment" rows="4" placeholder="Share your reflection…" required maxlength="1200"></textarea>
+      <div hidden><label for="blog-website">Website</label><input id="blog-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="form-note">Comments are reviewed before publication. Please avoid sharing private information.</p>
+      <button type="submit" class="send-comment">Submit comment</button><p id="feedback" role="status"></p>
+    </form>
+    <p id="discussion-status" role="status">Loading reader reflections…</p>
+    <noscript>Enable JavaScript to view and submit reader comments.</noscript>
+    <div class="discussion-heading"><h3>Reader reflections</h3></div><div id="blog-comments"></div>
+    <p><a href="${origin}/blog">Explore more articles</a></p>
+  </section>`;
+}
 function render(page) {
   const full = page !== listing;
   const url = origin + page.url;
@@ -272,7 +304,8 @@ function render(page) {
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/public-polish.css?v=20261220-visit">
-  <link rel="stylesheet" href="/public-blog.css?v=20261220-author">
+  <link rel="stylesheet" href="/public-blog.css?v=20261221-interactive">
+  ${full ? '<link rel="stylesheet" href="/public-blog-interaction.css?v=1"><script src="/public-blog-interaction.js?v=1" defer></script>' : ""}
   <script src="/public-brand.js?v=20261220-blog" defer></script>
   <script type="application/ld+json">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>
 </head>
@@ -293,8 +326,7 @@ function render(page) {
   <main id="main">${full ? `
     <article>
       <div class="post-banner">${postHeader(page, true)}</div>
-      <div class="post-body">${page.body}
-      </div>
+      ${interactiveBody(page)}
     </article>` : `
     <div class="blog-list">
       <h1>Prayer Army Blog</h1>

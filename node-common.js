@@ -65,6 +65,7 @@ const allowedTables = new Set([
   "site_content_testimonies",
   "site_content_wall_prayers",
   "site_content_message_comments",
+  "site_content_blog_comments",
   "site_content_events",
   "prayer_requests",
   "connect_requests",

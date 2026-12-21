@@ -135,7 +135,7 @@ test("the public blog links to the full prayer article without exposing editoria
   const html = await response.text();
   assert.ok(html.includes(`rel="canonical" href="${origin + article}"`));
   assert.doesNotMatch(html, /Primary keyword|Audience:|Tone:|Meta description:/);
-  assert.deepEqual([...html.matchAll(/<h2>(\d)\./g)].map(m => m[1]), [..."1234567"]);
+  assert.deepEqual([...html.matchAll(/<h2 id="section-\d+">(\d)\./g)].map(m => m[1]), [..."1234567"]);
   assert.match(html, /In Jesus’ name, amen\./);
   assert.match(html, /Jeremiah 29:13/);
   assert.match(html, /href="\/#connect">connect with Prayer Army International/);
@@ -173,7 +173,7 @@ test("the membership article credits Prophet Suglo Prosper and preserves the min
   assert.deepEqual(schema(html).author, { "@type": "Person", name });
   assert.equal(schema(html).publisher.name, "Prayer Army International");
   assert.equal(schema(blogPages.get("/blog/consistent-prayer-life")).author["@type"], "Organization");
-  assert.deepEqual([...html.matchAll(/<h2>(\d+)\./g)].map(m => Number(m[1])), [1,2,3,4,5,6,7,8,9,10]);
+  assert.deepEqual([...html.matchAll(/<h2 id="section-\d+">(\d+)\./g)].map(m => Number(m[1])), [1,2,3,4,5,6,7,8,9,10]);
   assert.equal([...html.matchAll(/<p class="scripture-refs">[^<]+; [^<]+<\/p>/g)].length, 10);
   assert.match(html, /Become part of what God is building\./);
   const content = createContent({ query: async () => [] }, {}, async () => ({ settings: {} }));
@@ -186,7 +186,7 @@ test("seven battles article preserves the seven sections, author, scripture and 
   const path = "/blog/seven-battles-pastors-fight-privately";
   const html = blogPages.get(path);
   assert.ok(blogPages.get("/blog").includes('href="' + path + '"'));
-  assert.deepEqual([...html.matchAll(/<h2>(\d)\./g)].map(m=>m[1]), [..."1234567"]);
+  assert.deepEqual([...html.matchAll(/<h2 id="section-\d+">(\d)\./g)].map(m=>m[1]), [..."1234567"]);
   assert.equal((html.match(/class="scripture-refs"/g)||[]).length, 8);
   assert.match(html, /Loyalty does not mean covering wrongdoing/);
   assert.match(html, /Galatians 6:2/);
