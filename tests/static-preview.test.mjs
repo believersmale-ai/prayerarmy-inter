@@ -21,6 +21,8 @@ test("Vercel preview contains only public assets and excludes application source
     "blog/seven-battles-pastors-fight-privately.html",
     "blog/consistent-prayer-life.html",
     "public-blog.css",
+    "public-blog-interaction.css",
+    "public-blog-interaction.js",
     "admin.html",
     "church-management.html",
     "member-portal.html",

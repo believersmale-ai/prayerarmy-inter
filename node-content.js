@@ -1,4 +1,4 @@
-import { blogResults } from "./node-blog.js";
+import { blogResults, blogArticlePaths } from "./node-blog.js";
 import nodemailer from "nodemailer";
 import { sameOrigin } from "./node-auth.js";
 import { timingSafeEqual } from "node:crypto";
@@ -21,6 +21,7 @@ const TABLES = {
   testimonies: "site_content_testimonies",
   wall_prayers: "site_content_wall_prayers",
   message_comments: "site_content_message_comments",
+  blog_comments: "site_content_blog_comments",
 };
 const FIELDS = {
   messages:
@@ -29,6 +30,7 @@ const FIELDS = {
     "id,IF(show_name=1,name,'Anonymous') AS name,location,testimony,created_at",
   wall_prayers: "id,name,request,prayed_count",
   message_comments: "id,message_id,name,comment,created_at",
+  blog_comments: "id,article_path,name,comment,created_at",
 };
 const limitOf = (value, fallback, max) =>
   Number.isFinite(Number(value)) && value !== undefined
@@ -79,6 +81,10 @@ export function createContent(store, staff, getSettings, uploadsDir) {
   });
   const publicRows = async (resource, args = {}) => {
     check(TABLES[resource], 404, "Not found");
+    if (resource === "blog_comments") {
+      check(blogArticlePaths.has(args.article_path), 404, "Article not found");
+      return (await query("SELECT id,article_path,name,comment,created_at FROM site_content_blog_comments WHERE article_path=? AND is_approved=1 ORDER BY created_at DESC, id DESC LIMIT 100", [args.article_path])).map(rowView);
+    }
     const max =
       resource === "messages"
         ? 500
@@ -157,6 +163,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
         prayer_requests: ["prayer", 20],
         connect_requests: ["connect", 20],
         message_comments: ["comments", 20],
+        blog_comments: ["blog-comments", 6, 3600],
         testimonies: ["testimonies", 10],
         wall_prayers: ["wall", 20],
       };
@@ -212,6 +219,10 @@ export function createContent(store, staff, getSettings, uploadsDir) {
         };
         event = "onConnect";
         subject = "New visitor enquiry";
+      } else if (resource === "blog_comments") {
+        check(blogArticlePaths.has(b.article_path), 404, "Article not found");
+        table = TABLES.blog_comments;
+        data = { article_path: b.article_path, name: required(b.name, 80, "Name"), comment: required(b.comment, 1200, "Comment"), is_approved: 0, created_at: utc() };
       } else if (resource === "message_comments") {
         table = TABLES.message_comments;
         const id = safeId(b.message_id);
@@ -540,6 +551,9 @@ export function createContent(store, staff, getSettings, uploadsDir) {
       update_message: "messages",
       delete_message: "messages",
       delete_comment: "messages",
+      list_blog_comments: "messages",
+      set_blog_comment_approved: "messages",
+      delete_blog_comment: "messages",
       hide_asset: "media",
       unhide_asset: "media",
       get_analytics: "analytics",
@@ -633,6 +647,11 @@ export function createContent(store, staff, getSettings, uploadsDir) {
         ),
       });
     }
+    if (action === "list_blog_comments") {
+      const rows = await query("SELECT id,article_path,name,comment,is_approved,created_at FROM site_content_blog_comments ORDER BY is_approved ASC, created_at DESC, id DESC LIMIT 500");
+      const titles = Object.fromEntries(blogResults.map(p => [p.url, p.title]));
+      return res.json({ comments: rows.map(row => ({...rowView(row), article_title: titles[row.article_path] || row.article_path})) });
+    }
     if (action.startsWith("list_")) {
       const mapping = {
         list_prayer_requests: ["prayer_requests", "requests"],
@@ -691,6 +710,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
       const table = {
         delete_message: TABLES.messages,
         delete_comment: TABLES.message_comments,
+        delete_blog_comment: TABLES.blog_comments,
         delete_testimony: TABLES.testimonies,
         delete_wall_prayer: TABLES.wall_prayers,
         delete_prayer_request: "prayer_requests",
@@ -718,6 +738,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
       });
     } else {
       const updates = {
+        set_blog_comment_approved: [TABLES.blog_comments, { is_approved: p.is_approved === true ? 1 : 0 }],
         mark_prayer_request_read: [
           "prayer_requests",
           { is_read: p.is_read !== false ? 1 : 0 },
@@ -866,6 +887,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
       "wall_prayers",
     ])
       app.post("/api/rest/v1/" + resource, formGuard, publicPost(resource));
+    app.post("/api/rest/v1/blog_comments", sameOrigin, formGuard, publicPost("blog_comments"));
     app.post("/api/rest/v1/rpc/increment_prayed", vote);
     app.post("/api/rest/v1/site_events", event);
     app.post("/api/functions/v1/manage-content", sameOrigin, manage);

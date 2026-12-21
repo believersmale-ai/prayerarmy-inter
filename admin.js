@@ -411,7 +411,7 @@ const showDashboard = async () => {
   document.dispatchEvent(new CustomEvent('pai:admin-ready'));
   loadSettings();
   if (can('media') || can('messages')) loadMedia();
-  if (can('messages')) loadMessagesAdmin();
+  if (can('messages')) { loadMessagesAdmin(); loadBlogCommentsAdmin(); }
   if (can('care')) { loadPrayerRequests(); loadConnectAdmin(); loadTestimoniesAdmin(); loadWallAdmin(); }
   if (can('team')) loadTeam();
 };
@@ -2179,6 +2179,35 @@ const populateMessageMediaSelect = () => {
   if (candidates.some((m) => m.url === current)) msgMediaSelect.value = current;
 };
 
+const blogCommentsAdmin = $('#blog-comments-admin');
+const loadBlogCommentsAdmin = async () => {
+  if (!blogCommentsAdmin || !can('messages')) return;
+  try {
+    const {comments = []} = await callManageContent('list_blog_comments');
+    blogCommentsAdmin.replaceChildren();
+    if (!comments.length) blogCommentsAdmin.textContent = 'No reader comments yet.';
+    for (const comment of comments) {
+      const row = document.createElement('div'); row.className = 'card';
+      const title = document.createElement('strong'); title.textContent = comment.article_title;
+      const meta = document.createElement('p'); meta.textContent = comment.name + ' · ' + (comment.is_approved ? 'Published' : 'Awaiting review');
+      const body = document.createElement('p'); body.textContent = comment.comment; body.style.overflowWrap = 'anywhere'; body.style.whiteSpace = 'pre-wrap';
+      const actions = document.createElement('div'); actions.className = 'toolbar';
+      const button = (label, action, payload) => {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-mini'; btn.textContent = label;
+        btn.onclick = async () => {
+          if (action === 'delete_blog_comment' && !confirm('Permanently delete this reader comment?')) return;
+          btn.disabled = true;
+          try { await callManageContent(action, {id: comment.id, ...payload}); await loadBlogCommentsAdmin(); }
+          catch (err) { showToast(err.message || 'Could not update comment', 'error'); btn.disabled = false; }
+        }; actions.append(btn);
+      };
+      button(comment.is_approved ? 'Unpublish' : 'Approve and publish', 'set_blog_comment_approved', {is_approved: !comment.is_approved});
+      button('Delete', 'delete_blog_comment', {});
+      row.append(title, meta, body, actions); blogCommentsAdmin.append(row);
+    }
+  } catch (err) { blogCommentsAdmin.textContent = 'Could not load blog comments. Try Refresh comments.'; }
+};
+$('#blog-comments-refresh')?.addEventListener('click', loadBlogCommentsAdmin);
 let messagesCache = [];
 let messageCommentsCache = {};
 const renderMessagesAdmin = () => {
