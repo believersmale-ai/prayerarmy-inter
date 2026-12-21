@@ -52,7 +52,10 @@ test("homepage marks up only eligible videos and both public hosts declare the a
   const created_at = "2026-11-18T20:15:09.000Z";
   registerPages(app, {
     content: {
-      settings: async () => ({}),
+      settings: async () => ({
+        event: {title: "Historic programme", start: "2020-01-01T10:00:00Z", end: "2020-01-01T12:00:00Z"},
+        events: [{title: "Upcoming programme", start: "2099-01-01T10:00:00Z", published: true}, {title: "Private programme", start: "2099-01-01T10:00:00Z", published: false}],
+      }),
       publicRows: async () => [
         {id: "historical-live", title: "Prophetic & Prayer Service Live", created_at, link: "https://www.youtube.com/live/abcdefghijk"},
         {id: "channel", title: "Live channel", created_at, link: "https://www.youtube.com/channel/UCLiveChannelExamplexyz/live", thumbnail_url: "/uploads/preview.jpg"},
@@ -60,6 +63,8 @@ test("homepage marks up only eligible videos and both public hosts declare the a
         {id: "youtube", title: "Published YouTube recording", created_at, thumbnail_url: "/uploads/youtube.jpg", link: "https://www.youtube.com/watch?v=abcdefghijk"},
         {id: "unknown-date", title: "Missing real date", thumbnail_url: "/uploads/preview.jpg", media_url: "/uploads/content.mp4"},
         {id: "audio", title: "Audio recording", created_at, media_type: "audio", media_url: "/uploads/recording.mp3"},
+        {id: "direct-no-thumb", title: "Direct file without thumbnail", created_at, media_url: "/uploads/content.mp4"},
+        {id: "playlist", title: "Playlist without thumbnail", created_at, link: "https://www.youtube.com/playlist?list=PLexample"},
       ],
     },
     root: process.cwd(),
@@ -92,8 +97,16 @@ test("homepage marks up only eligible videos and both public hosts declare the a
   assert.ok(staging.includes('property="og:url" content="http://staging.example.test:8080/"'));
   const structured = JSON.parse(staging.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   const entries = structured["@graph"].find((entry) => entry.name === "Sermons").itemListElement;
-  assert.equal(entries.length, 6);
-  for (const index of [0, 1, 4]) assert.equal(entries[index].item, undefined);
+  assert.equal(entries.length, 8);
+  for (const index of [1, 4, 6, 7]) assert.equal(entries[index].item, undefined);
+  assert.equal(entries[0].item.thumbnailUrl, "https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg");
+  assert.equal(entries[0].item.embedUrl, "https://www.youtube.com/embed/abcdefghijk");
+  assert.equal(entries[0].item.uploadDate, created_at);
+  assert.equal(structured["@graph"].some(entry => entry["@type"] === "Event"), false);
+  const summary = await request("/index.md", "staging.example.test:8080");
+  assert.match(summary, /Historic programme/);
+  assert.match(summary, /Upcoming programme/);
+  assert.doesNotMatch(summary, /Private programme/);
   assert.deepEqual(entries[2].item, {
     "@type": "VideoObject", name: "Published recording", description: "A Sunday message",
     url: "http://staging.example.test:8080/?m=recorded",
