@@ -343,6 +343,7 @@ export function registerPages(
       for (const [title, key] of [
         ["Mission", "missionText"],
         ["Vision", "visionText"],
+        ["Confession", "confessionText"],
         ["Our story", "storyText"],
       ])
         if (s.foundation?.[key])
@@ -410,7 +411,7 @@ export function registerPages(
       html = shell(
         "About " + f.name,
         `<p>${escape(plain(f.s.about?.p1))}</p><p>${escape(plain(f.s.about?.p2))}</p><h2>${escape(f.founder)}</h2><p>${escape(plain(f.s.foundation?.founderBio))}</p>` +
-          ["mission", "vision", "values", "story"]
+          ["mission", "vision", "confession", "values", "story"]
             .map(
               (key) =>
                 `<article><h2>${escape(plain(f.s.foundation?.[key + "Title"] || key))}</h2><p>${escape(plain(f.s.foundation?.[key + "Text"]))}</p></article>`,

@@ -853,6 +853,7 @@ export function createContent(store, staff, getSettings, uploadsDir) {
       ["About", s.about?.p1, "/#about"],
       ["Our mission", s.foundation?.missionText, "/#foundation"],
       ["Our vision", s.foundation?.visionText, "/#foundation"],
+      ["Our confession", s.foundation?.confessionText, "/#foundation"],
       ["Our story", s.foundation?.storyText, "/#foundation"],
       ["Giving", s.giving?.info, "/#give"],
       ["Contact", s.contact?.address, "/#contact"],

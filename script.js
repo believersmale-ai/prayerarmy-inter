@@ -53,10 +53,12 @@ const DEFAULT_SETTINGS = {
     stat3Desc: "Ministry expression"
   },
   foundation: {
-    missionTitle: "To raise people of prayer, faith and spiritual purpose.",
-    missionText: "Prayer Army International exists to proclaim Jesus Christ, cultivate a life of prayer, teach God's Word, develop believers for purposeful Christian living, and equip people to serve their generation with faith, courage and love.",
-    visionTitle: "To raise generals who transform generations.",
-    visionText: "We envision a growing community of Spirit-filled believers who know God, walk in truth, pray with confidence, live with integrity and become a positive spiritual influence in their families, communities and nations.",
+    missionTitle: "Sharing the Good News",
+    missionText: "To be and to share the Good News of Jesus Christ, witnessing, loving and serving from our doorsteps “to the ends of the earth.” Acts 1:8.",
+    visionTitle: "A faithful, growing church",
+    visionText: "To be a faithful, growing church that demonstrates the true love of Christ, deep Christian spirituality and a passion for lost souls. Micah 6:8.",
+    confessionTitle: "Jesus Christ is Lord",
+    confessionText: "As members of this church, we confess that Jesus is the Christ, the Son of the Living God, and proclaim Him Lord and Saviour of the world. Colossians 4:2–18.",
     valuesTitle: "Prayer. Word. Faith. Love. Service.",
     valuesText: "We value a life of prayer, biblical truth, faith in God, Christlike love, integrity, excellence, discipleship, evangelism and practical service to people.",
     storyTitle: "A prophetic ministry with a heart for people.",
@@ -1481,6 +1483,8 @@ const applySettings = (s) => {
   if (s.foundation?.missionText && $('#foundation-mission-text')) $('#foundation-mission-text').textContent = s.foundation.missionText;
   if (s.foundation?.visionTitle && $('#foundation-vision-title')) $('#foundation-vision-title').textContent = s.foundation.visionTitle;
   if (s.foundation?.visionText && $('#foundation-vision-text')) $('#foundation-vision-text').textContent = s.foundation.visionText;
+  if (s.foundation?.confessionTitle && $('#foundation-confession-title')) $('#foundation-confession-title').textContent = s.foundation.confessionTitle;
+  if (s.foundation?.confessionText && $('#foundation-confession-text')) $('#foundation-confession-text').textContent = s.foundation.confessionText;
   if (s.foundation?.valuesTitle && $('#foundation-values-title')) $('#foundation-values-title').textContent = s.foundation.valuesTitle;
   if (s.foundation?.valuesText && $('#foundation-values-text')) $('#foundation-values-text').textContent = s.foundation.valuesText;
   if (s.foundation?.storyTitle && $('#foundation-story-title')) $('#foundation-story-title').textContent = s.foundation.storyTitle;
