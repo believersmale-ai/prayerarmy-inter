@@ -9,9 +9,9 @@ const posts = [{
   author: "Prophet Suglo Prosper",
   date: "2026-12-22",
   category: "Christian living",
-  image: "/assets/images/FB_IMG_1790280370618.jpg",
-  imageHeight: 932,
-  alt: "Prophet Suglo Prosper teaching at an outdoor Prayer Army gathering",
+  image: "/assets/images/FB_IMG_1790281497257.jpg",
+  imageHeight: 1810,
+  alt: "Prophet Suglo Prosper preaching at a Prayer Army International service",
   body: `
     <h2>1. Everyone is your friend</h2>
     <p>If everyone is your friend, nobody is. You confuse access with loyalty. Real men have a small circle of men who tell them the truth. A hundred acquaintances is a sign you are addicted to approval.</p>
