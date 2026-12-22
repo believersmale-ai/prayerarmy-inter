@@ -3,6 +3,40 @@
 const origin = "https://prayerarmyinternational.com";
 const ministry = "Prayer Army International";
 const posts = [{
+  url: "/blog/11-signs-your-life-is-a-mess",
+  title: "11 Signs Your Life Is a Mess",
+  description: "Eleven signs to reflect on in your relationships, purpose, discipline, finances and personal standards.",
+  author: "Prophet Suglo Prosper",
+  date: "2026-12-22",
+  category: "Christian living",
+  image: "/assets/images/FB_IMG_1790280370618.jpg",
+  imageHeight: 932,
+  alt: "Prophet Suglo Prosper teaching at an outdoor Prayer Army gathering",
+  body: `
+    <h2>1. Everyone is your friend</h2>
+    <p>If everyone is your friend, nobody is. You confuse access with loyalty. Real men have a small circle of men who tell them the truth. A hundred acquaintances is a sign you are addicted to approval.</p>
+    <h2>2. You have nothing going on</h2>
+    <p>No mission. No skill. No project. Your days are filled with noise and no output. When people ask what you are building, you change the subject and start talking about other people and how everyone in your family depends on you. You will regret later.</p>
+    <h2>3. You hate people who try to be better</h2>
+    <p>When someone wakes up early, trains, builds a business, or cuts bad habits, you mock them. That is not humor. It is envy. You tear down what you are too lazy to do yourself.</p>
+    <h2>4. You believe rich people are evil to you</h2>
+    <p>You call every successful man lucky or corrupt. That story protects your ego. It lets you stay broke without feeling responsible. Study the winners instead of hating them.</p>
+    <h2>5. You are obsessed with League of Legends</h2>
+    <p>Games are not the problem. Escape is. If hours vanish, your real life feels worse after a session, and you cannot focus on anything hard, it is not recreation. It is avoidance.</p>
+    <h2>6. Your sleep is wrecked and you call it normal</h2>
+    <p>You stay up late on your phone watching nonsense and wake up tired, and drown in caffeine. You cannot think clearly, control your impulses, or lead when your biology is collapsing. Fix your nights or lose your days.</p>
+    <h2>7. You keep unserious and senseless people because you fear being alone</h2>
+    <p>You tolerate disrespect, chaos, and drama so you do not have to sit in an empty room. That is not loyalty. It is weakness. Cutting people off is a skill you need.</p>
+    <h2>8. You talk about change but never keep a promise</h2>
+    <p>You announce the plan, buy the course, and quit in a week. You promise yourself you will start Monday. You never do. Your life is messy because your word means nothing, even to you.</p>
+    <h2>9. You are always broke but never track money</h2>
+    <p>You do not know where your money goes. You spend to feel better and then stress about it later. Financial chaos is not bad luck. It is a lack of discipline you refuse to face.</p>
+    <h2>10. You are addicted to drama and grown fools</h2>
+    <p>You say you hate it, but you engage. You argue online, gossip, and get pulled into other people's chaos because your own life is empty. Drama is a cheap substitute for purpose.</p>
+    <h2>11. You have no standards and principles</h2>
+    <p>You accept bad treatment, disrespect, nagging, bad jobs, bad relationships, and bad habits. You call it being easygoing. It is a failure to decide what you deserve. A man without standards becomes a doormat.</p>
+    <p class="post-emphasis"><strong>Reflection:</strong> Which of these areas would you like to work on, and what practical step will you take this week?</p>`,
+}, {
   url: "/blog/seven-battles-pastors-fight-privately",
   title: "Seven Battles Pastors Fight Privately and How You Can Help",
   description: "Seven practical ways church members can pray for, encourage and support their pastors, with scripture references for each.",
