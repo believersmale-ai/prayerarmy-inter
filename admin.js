@@ -1119,6 +1119,8 @@ const populateForm = (s) => {
   $('#field-mission-text').value = s.foundation?.missionText || '';
   $('#field-vision-title').value = s.foundation?.visionTitle || '';
   $('#field-vision-text').value = s.foundation?.visionText || '';
+  $('#field-confession-title').value = s.foundation?.confessionTitle || '';
+  $('#field-confession-text').value = s.foundation?.confessionText || '';
   $('#field-values-title').value = s.foundation?.valuesTitle || '';
   $('#field-values-text').value = s.foundation?.valuesText || '';
   $('#field-founder-bio').value = s.foundation?.founderBio || '';
@@ -1216,6 +1218,8 @@ const collectFormData = () => {
       missionText: $('#field-mission-text').value.trim(),
       visionTitle: $('#field-vision-title').value.trim(),
       visionText: $('#field-vision-text').value.trim(),
+      confessionTitle: $('#field-confession-title').value.trim(),
+      confessionText: $('#field-confession-text').value.trim(),
       valuesTitle: $('#field-values-title').value.trim(),
       valuesText: $('#field-values-text').value.trim(),
       storyTitle: currentSettings.foundation?.storyTitle || 'A prophetic ministry with a heart for people.',

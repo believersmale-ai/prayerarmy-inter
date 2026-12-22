@@ -69,6 +69,11 @@ try {
     }));
     assert.ok(viewport.contentWidth <= viewport.width + 1, 'Horizontal document overflow at ' + width);
     assert.ok(viewport.hero.left >= 0 && viewport.hero.right <= viewport.width + 1, 'Hero overflow at ' + width);
+    assert.equal(await page.locator('.foundation-grid .foundation-card').count(), 4);
+    assert.equal(await page.locator('#foundation-mission-text').textContent(), base.foundation.missionText);
+    assert.equal(await page.locator('#foundation-vision-text').textContent(), base.foundation.visionText);
+    assert.equal(await page.locator('#foundation-confession-text').textContent(), base.foundation.confessionText);
+    assert.ok(await page.locator('.foundation-card').evaluateAll(cards=>cards.every(c=>c.getBoundingClientRect().right<=document.documentElement.clientWidth+1)), 'Foundation card overflow at '+width);
     const brand = page.locator('#top .brand');
     assert.equal(await brand.getAttribute('data-logo-kind'), 'crest');
     assert.equal(await brand.locator('.brand-wordmark').isVisible(), true);
@@ -194,7 +199,7 @@ try {
   const custom = await pageWith(390, {
     ...base, general: { ...base.general, logoUrl: '/assets/images/statement-of-faith.jpg' },
     hero: { ...base.hero, bgImage: 'assets/images/FB_IMG_1790281482379.jpg', btnVisitText: 'Meet our church', btnVisitLink: '#contact' },
-    foundation: { ...base.foundation, missionText: 'An administrator-edited mission statement.' },
+    foundation: { ...base.foundation, missionText: 'An administrator-edited mission statement.', confessionText: 'An administrator-edited confession statement.' },
   });
   const customBrand = custom.page.locator('#top .brand');
   assert.equal(await customBrand.getAttribute('data-logo-kind'), 'custom');
@@ -205,6 +210,7 @@ try {
   assert.equal(await custom.page.locator('#quick-links #hero-btn-visit').getAttribute('href'), '#contact');
   assert.equal(await custom.page.locator('#hero-visit-label').textContent(), 'Meet our church');
   assert.equal(await custom.page.locator('#about-mission-summary').textContent(), 'An administrator-edited mission statement.');
+  assert.equal(await custom.page.locator('#foundation-confession-text').textContent(), 'An administrator-edited confession statement.');
   assert.ok((await custom.page.locator('#hero-section .hero-media').evaluate(el => getComputedStyle(el).backgroundImage)).includes('FB_IMG_1790281482379.jpg'));
   assert.deepEqual(custom.errors, []);
   await custom.page.close();
