@@ -11,6 +11,7 @@ const base = {
   announcement: { enabled: false },
   event: { ...bundled.event, start: '2020-01-01T10:00:00Z', end: '2020-01-01T12:00:00Z' },
   events: [],
+  weekly: [],
   layout: { items: [], custom: [] },
 };
 const future = {
@@ -28,8 +29,9 @@ const publicFiles = new Set([
   'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PAI_TEST_CHROMIUM || undefined });
-async function pageWith(width, settings = base, reducedMotion = 'reduce') {
+async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedTime) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion });
+  if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime));
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
@@ -60,6 +62,51 @@ async function pageWith(width, settings = base, reducedMotion = 'reduce') {
   return { page, errors };
 }
 try {
+  for (const width of [390,1440]) {
+    const {page,errors}=await pageWith(width,{...base,weekly:bundled.weekly},'reduce','2026-12-23T16:00:00Z');
+    const agenda=page.locator('#calendar-agenda');
+    await page.locator('#weekly .weekly-card').first().waitFor();
+    assert.equal(await page.locator('#weekly .weekly-card').count(),4);
+    assert.equal(await page.locator('#weekly .weekly-art-photo').count(),4);
+    if (process.env.PAI_WEEKLY_PREVIEW_DIR) {
+      await page.locator('#weekly').scrollIntoViewIfNeeded();
+      await page.locator('#weekly .weekly-art-photo').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
+      await page.locator('#weekly').screenshot({path:join(process.env.PAI_WEEKLY_PREVIEW_DIR, 'Weekly-Services-'+width+'.png')});
+    }
+    assert.equal(await agenda.locator('li').count(),4);
+    assert.match(await agenda.innerText(),/Sunday Morning Diplomatic Service/);
+    assert.match(await agenda.innerText(),/Sunday Evening Prophetic Service/);
+    assert.match(await agenda.innerText(),/Friday Prophetic Service/);
+    assert.match(await agenda.innerText(),/Tuesday Teaching Service/);
+    const onSunday=await page.locator('#calendar-days td.has-public-event').filter({hasText:'27'}).innerText();
+    assert.match(onSunday,/2 events/);
+    await page.locator('#calendar-next').click();
+    assert.equal(await agenda.locator('li').count(),19);
+    assert.equal(await agenda.locator('.calendar-service-photo').count(),19);
+    await page.locator('#calendar-prev').click();
+    await page.locator('#calendar-prev').click();
+    assert.equal(await agenda.locator('li').count(),0);
+    assert.equal(await page.locator('#calendar-empty').isVisible(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+  {
+    const {page,errors}=await pageWith(390,{...base,
+      events:[{title:'Friday Prophetic Service',start:'2026-12-25T18:00:00Z'}],
+      weekly:[...bundled.weekly,{day:'Tuesday',time:'6 PM',title:'Private meeting',private:true},
+        {day:'Wednesday',time:'6 PM',title:'Unpublished service',published:false},
+        {day:'Monday',time:'6 PM',title:'Unsafe artwork',image:'javascript:alert(1)',startsOn:'2027-12-23'}]
+    },'reduce','2026-12-23T16:00:00Z');
+    await page.locator('#weekly .weekly-card').first().waitFor();
+    assert.equal(await page.locator('#calendar-agenda li').count(),4);
+    assert.equal(await page.locator('#weekly .weekly-card').count(),5);
+    assert.equal(await page.locator('#weekly .weekly-art-photo').count(),4);
+    assert.equal(await page.getByText('Private meeting',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Unpublished service',{exact:true}).count(),0);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
   for (const width of [320, 390, 430, 768, 1024, 1200, 1280, 1440]) {
     const { page, errors } = await pageWith(width);
     const viewport = await page.evaluate(() => ({

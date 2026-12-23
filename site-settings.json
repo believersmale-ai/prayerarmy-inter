@@ -248,5 +248,44 @@
       "connectCounselingOption": "I'd like counseling or a pastoral appointment",
       "connectOtherOption": "Something else"
     }
-  }
+  },
+  "weekly": [
+    {
+      "day": "Sunday",
+      "time": "8:00 AM",
+      "title": "Sunday Morning Diplomatic Service",
+      "image": "assets/images/FB_IMG_1790281497257.jpg",
+      "startsOn": "2026-12-23",
+      "location": "Prayer Army International HQ, Wa",
+      "description": ""
+    },
+    {
+      "day": "Sunday",
+      "time": "6:00 PM",
+      "title": "Sunday Evening Prophetic Service",
+      "image": "assets/images/FB_IMG_1790280315271.jpg",
+      "startsOn": "2026-12-23",
+      "location": "Prayer Army International HQ, Wa",
+      "description": ""
+    },
+    {
+      "day": "Tuesday",
+      "time": "6:00 PM",
+      "title": "Tuesday Teaching Service",
+      "image": "assets/images/FB_IMG_1790280284954.jpg",
+      "startsOn": "2026-12-23",
+      "location": "Prayer Army International HQ, Wa",
+      "description": ""
+    },
+    {
+      "day": "Friday",
+      "time": "6:00 PM",
+      "title": "Friday Prophetic Service",
+      "image": "assets/images/FB_IMG_1790281482379.jpg",
+      "startsOn": "2026-12-23",
+      "location": "Prayer Army International HQ, Wa",
+      "description": ""
+    }
+  ],
+  "weeklyScheduleVersion": 1
 }
