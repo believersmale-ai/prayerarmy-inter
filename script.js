@@ -662,7 +662,7 @@ const parseTimeRange = (str) => {
    ROLLING EVENTS + WEEKLY ACTIVITIES
    ========================================================================= */
 const eventsState = { index: 0, count: 0, timer: null, paused: false, list: [] };
-const weeklyState = { items: [] };
+const weeklyState = { items: [], gps: null };
 const DAY_ORDER = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const buildEventList = (s) => {
@@ -711,6 +711,23 @@ const weeklyPhoto = (value) => {
     return url.href;
   } catch { return ''; }
 };
+// The ministry's editable public contact address is the source of truth.
+const hqDigitalAddress = settings => {
+  const match = String(settings?.contact?.address || '').match(/\b[A-Z]{2}-\d{3,4}-\d{4}\b/i);
+  const code = match ? match[0].toUpperCase() : '';
+  return code ? { code, map: 'https://ghanapostgps.com/map/#' + code.replace(/-/g, '') } : null;
+};
+const isHqWeekly = a => String(a?.location || '').trim().toLowerCase() === 'prayer army international hq, wa';
+function renderHqDirections(settings) {
+  const gps = hqDigitalAddress(settings);
+  $$('[data-hq-gps]').forEach(link => {
+    link.hidden = !gps;
+    if (gps) link.href = gps.map;
+    else link.removeAttribute('href');
+  });
+  $$('[data-hq-gps-code]').forEach(el => el.textContent = gps?.code || '');
+  $$('[data-hq-gps-container]').forEach(el => el.hidden = !gps);
+}
 const publicWeekly = (settings) => (Array.isArray(settings.weekly) ? settings.weekly : []).filter(a =>
   a && typeof a.title === 'string' && a.title.trim() && a.published !== false && a.private !== true && a.visibility !== 'private'
 );
@@ -966,7 +983,7 @@ const wireEventsUI = () => {
     let end = d(t.eh, t.em);
     if (end <= start) end = new Date(start.getTime() + 36e5);
     downloadIcs(a.title, {
-      title: a.title, description: a.description, location: a.location || 'Prayer Army International', start, end,
+      title: a.title, description: a.description, location: isHqWeekly(a) && weeklyState.gps ? a.location + ', ' + weeklyState.gps.code : a.location || 'Prayer Army International', start, end,
       rrule: everyDay ? 'FREQ=DAILY' : `FREQ=WEEKLY;BYDAY=${['SU','MO','TU','WE','TH','FR','SA'][dayIdx]}`
     });
   });
@@ -1007,10 +1024,12 @@ const renderWeekly = (s) => {
   items.sort((a, b) => idx(a.day) - idx(b.day) || minutes(a) - minutes(b));
   const today = DAY_ORDER[new Date().getUTCDay()];
   weeklyState.items = items;
+  weeklyState.gps = hqDigitalAddress(s);
   grid.innerHTML = items.map(a => {
     const date = parseCalendarDate(a.startsOn);
     const isToday = (!date || calendarDay(new Date()) >= calendarDay(date)) && (a.day === today || a.day === 'Every day');
     const photo = weeklyPhoto(a.image);
+    const gps = isHqWeekly(a) ? weeklyState.gps : null;
     return `
       <article class="weekly-card${isToday ? ' is-today' : ''}${photo ? ' has-weekly-art' : ''}">
         <div class="weekly-art">
@@ -1027,6 +1046,7 @@ const renderWeekly = (s) => {
         </div>
         ${a.description ? `<p>${escapeHtml(a.description)}</p>` : ''}
         ${a.location ? `<span class="weekly-where">${escapeHtml(a.location)}</span>` : ''}
+        ${gps ? `<div class="weekly-gps"><span>GhanaPostGPS: <strong>${escapeHtml(gps.code)}</strong></span><a class="hq-gps-link" href="${escapeHtml(gps.map)}" target="_blank" rel="noopener noreferrer">Open GPS map</a></div>` : ''}
         ${parseTimeRange(a.time) && (DAY_ORDER.includes(a.day) || a.day === 'Every day') ? `<button type="button" class="chip-btn" data-wk-i="${items.indexOf(a)}">＋ Add to calendar</button>` : ''}
       </article>`;
   }).join('');
@@ -1579,6 +1599,7 @@ const applySettings = (s) => {
   renderEvents(s);
   renderPublicCalendar(s);
   renderWeekly(s);
+  renderHqDirections(s);
   renderVerse(s);
   initTracking(s.tracking);
   renderLocations(s);
