@@ -1197,3 +1197,9 @@ html{background:var(--pai-night)}
   #hq-map-frame {height:320px;min-height:280px;}
 }
 @media(max-width:360px) {.hq-origin-row {grid-template-columns:1fr;} .hq-map-actions>* {width:100%;}}
+
+/* The raster map works without WebGL and loads tiles only on a deliberate visit. */
+#hq-raster-map {width:100%;height:340px;min-height:340px;z-index:0;background:#e8e9e4;}
+#hq-raster-map .leaflet-popup-content {color:#192032;}
+#hq-raster-map a {color:#07588a;}
+@media(max-width:760px){#hq-raster-map{height:320px;min-height:320px;}}
