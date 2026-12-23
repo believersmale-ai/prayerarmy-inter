@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="media-posts.css">
   <link rel="stylesheet" href="hero-slides.css">
   <link rel="stylesheet" href="footer-fix.css?v=20261221-compact">
-  <link rel="stylesheet" href="public-polish.css?v=20261220-visit">
+  <link rel="stylesheet" href="public-polish.css?v=20261223-directions">
 </head>
 <body class="public-home">
   <a class="skip" href="#main">Skip to content</a>
@@ -114,7 +114,7 @@
           <article>
             <h3>Visit in person</h3>
             <p>Check upcoming gatherings, then contact the church for directions or questions about your visit.</p>
-            <div class="visitor-welcome-links"><a href="#events-calendar">Church calendar <span aria-hidden="true">→</span></a><a href="/contact">Contact the church <span aria-hidden="true">→</span></a><a class="hq-gps-link" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GPS map</a></div>
+            <div class="visitor-welcome-links"><a href="#events-calendar">Church calendar <span aria-hidden="true">→</span></a><a href="/contact">Contact the church <span aria-hidden="true">→</span></a><a class="hq-gps-link" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GPS map</a><a class="hq-gps-link" href="#visit-map" data-hq-directions hidden>Map &amp; directions</a></div>
           </article>
           <article>
             <h3>Join from anywhere</h3>
@@ -354,7 +354,7 @@
         </div>
 
         <section id="events-calendar" class="public-event-calendar" aria-labelledby="public-calendar-heading">
-          <div class="public-calendar-intro"><p class="public-calendar-kicker">Plan a visit</p><h3 id="public-calendar-heading">Church calendar</h3><p>Published events and services · Ghana time</p><div class="calendar-gps" data-hq-gps-container hidden><span>HQ digital address: <strong data-hq-gps-code></strong></span><a class="hq-gps-link" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GhanaPostGPS map</a></div></div>
+          <div class="public-calendar-intro"><p class="public-calendar-kicker">Plan a visit</p><h3 id="public-calendar-heading">Church calendar</h3><p>Published events and services · Ghana time</p><div class="calendar-gps" data-hq-gps-container hidden><span>HQ digital address: <strong data-hq-gps-code></strong></span><a class="hq-gps-link" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GhanaPostGPS map</a><a class="hq-gps-link" href="#visit-map" data-hq-directions hidden>Map &amp; directions</a></div></div>
           <div class="public-calendar-body">
             <div>
               <div class="public-calendar-toolbar" aria-label="Calendar navigation">
@@ -553,7 +553,7 @@
             <div class="contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
             <h3 id="contact-card-location-title">Headquarters</h3>
             <p id="contact-address">Upper West Region, Ghana</p>
-            <span class="contact-sub" id="contact-card-location-note">Central Altar & Sanctuary</span><a class="hq-gps-link contact-gps" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GhanaPostGPS map</a>
+            <span class="contact-sub" id="contact-card-location-note">Central Altar & Sanctuary</span><a class="hq-gps-link contact-gps" data-hq-gps hidden target="_blank" rel="noopener noreferrer">Open GhanaPostGPS map</a><a class="hq-gps-link contact-gps" href="#visit-map" data-hq-directions hidden>Map &amp; directions</a>
           </div>
 
           <div class="contact-card">
@@ -571,6 +571,33 @@
             <span class="contact-sub" id="contact-card-email-note">Official ministry correspondence</span>
           </div>
         </div>
+
+        <section id="visit-map" class="hq-visit-map" aria-labelledby="visit-map-title" hidden>
+          <div class="hq-map-copy">
+            <p class="eyebrow">PLAN YOUR JOURNEY</p>
+            <h3 id="visit-map-title">Find our headquarters</h3>
+            <p>Prayer Army International HQ · DVLA, Wa, Upper West Region</p>
+            <p class="hq-map-address">GhanaPostGPS: <strong>XO-4613-8414</strong></p>
+            <div class="hq-map-actions">
+              <button type="button" id="hq-load-map" class="hq-map-primary">Show map</button>
+              <a id="hq-external-directions" class="hq-map-secondary" target="_blank" rel="noopener noreferrer">Get directions in Google Maps</a>
+            </div>
+            <form id="hq-route-form" hidden>
+              <label for="hq-route-mode">Travel mode</label>
+              <select id="hq-route-mode"><option value="driving">Driving</option><option value="walking">Walking</option></select>
+              <button type="button" id="hq-current-location" class="hq-map-primary">Get directions from my location</button>
+              <label for="hq-route-origin">Or enter your starting point</label>
+              <div class="hq-origin-row"><input id="hq-route-origin" maxlength="180" placeholder="Street, landmark or town" autocomplete="off"><button type="submit" class="hq-map-secondary">Show route</button></div>
+              <button type="button" id="hq-clear-route" class="hq-map-clear" hidden>Clear route</button>
+            </form>
+            <p id="hq-map-status" role="status" aria-live="polite"></p>
+            <p class="hq-map-privacy">Map services are provided by OpenStreetMap and Google. Your location is requested only when you choose to use it. Prayer Army does not save your starting point; Google receives it to calculate directions.</p>
+          </div>
+          <div class="hq-map-panel">
+            <div id="hq-map-placeholder"><strong>Prayer Army International</strong><span>Open the interactive map to see the church's exact location.</span></div>
+            <iframe id="hq-map-frame" title="Map of Prayer Army International headquarters" referrerpolicy="strict-origin-when-cross-origin" loading="lazy" allowfullscreen hidden></iframe>
+          </div>
+        </section>
 
         <div class="contact-social-card reveal">
           <div class="contact-social-info">
@@ -645,7 +672,7 @@
   <button class="return-to-top" id="return-to-top" type="button" aria-label="Back to top" title="Back to top" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
   <div id="toast-container"></div>
   <script src="/public-brand.js?v=20261216-seal"></script>
-  <script src="script.js?v=20261222-foundation"></script>
+  <script src="script.js?v=20261223-directions"></script>
   <script src="site-extras.js?v=20261220-blog"></script>
   <script src="agent-tools.js" defer></script>
   <script src="public-media-posts.js" defer></script>

@@ -29,15 +29,20 @@ const publicFiles = new Set([
   'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PAI_TEST_CHROMIUM || undefined });
-async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedTime) {
+async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedTime, mapKey = '', gpsPermission = false) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion });
   if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime));
+  if(gpsPermission){await page.context().grantPermissions(['geolocation']);await page.context().setGeolocation({latitude:10.11001,longitude:-2.53002});}
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const u = new URL(route.request().url());
-    if (u.origin !== 'https://pai.test') return route.abort();
+    if (u.origin !== 'https://pai.test') {
+      if(['https://www.openstreetmap.org','https://www.google.com'].includes(u.origin)) return route.fulfill({contentType:'text/html',body:'<p>Map provider test fixture</p>'});
+      return route.abort();
+    }
     if (u.pathname.startsWith('/api/')) {
+      if (u.pathname === '/api/public/map-config') return route.fulfill({ json:{embedKey:mapKey} });
       if (u.pathname === '/api/settings') return route.fulfill({ json: settings });
       if (u.pathname === '/api/academy/catalog') return route.fulfill({ json: { courses: [] } });
       if (u.pathname === '/api/public/media-posts') return route.fulfill({ json: { posts: [] } });
@@ -112,10 +117,52 @@ try {
       weekly:bundled.weekly,contact:{...base.contact,address:'Headquarters: DVLA-Upper West Region, Ghana, XO-4613-8414'}
     },'reduce','2026-12-23T16:00:00Z');
     await page.locator('#weekly .weekly-card').first().waitFor();
-    assert.equal(await page.locator('#weekly .weekly-gps a').count(),4);
-    assert.equal(await page.locator('#weekly .weekly-gps a').first().getAttribute('href'),'https://ghanapostgps.com/map/#XO46138414');
+    assert.equal(await page.locator('#weekly .weekly-gps a[target=_blank]').count(),4);
+    assert.equal(await page.locator('#weekly .weekly-gps a[target=_blank]').first().getAttribute('href'),'https://ghanapostgps.com/map/#XO46138414');
     assert.equal(await page.locator('[data-hq-gps-code]').innerText(),'XO-4613-8414');
     assert.equal(await page.locator('#events-calendar [data-hq-gps]').isVisible(),true);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  for (const width of [320,1440]) {
+    const {page,errors}=await pageWith(width,{...base,weekly:bundled.weekly,contact:{...base.contact,address:'HQ Wa XO-4613-8414'}},'reduce',undefined,'test-restricted-public-key-12345',true);
+    await page.locator('#hq-route-form').waitFor();
+    assert.equal(await page.locator('#hq-map-frame').getAttribute('src'),null);
+    assert.equal(await page.locator('#weekly a[href="#visit-map"]').count(),4);
+    const external=new URL(await page.locator('#hq-external-directions').getAttribute('href'));
+    assert.equal(external.searchParams.get('destination'),'10.10481701,-2.52945337');
+    assert.equal(external.searchParams.has('origin'),false);
+    await page.locator('#weekly a[href="#visit-map"]').first().click();
+    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('marker'),'10.10481701,-2.52945337');
+    await page.locator('#hq-current-location').click();
+    await page.waitForFunction(()=>document.querySelector('#hq-map-frame').src.includes('/directions?'));
+    const gpsRoute=new URL(await page.locator('#hq-map-frame').getAttribute('src'));
+    assert.equal(gpsRoute.searchParams.get('origin'),'10.11001,-2.53002');
+    assert.equal(gpsRoute.searchParams.get('destination'),'10.10481701,-2.52945337');
+    await page.locator('#hq-route-mode').selectOption('walking');
+    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('mode'),'walking');
+    await page.locator('#hq-route-origin').fill('Wa central market');
+    await page.locator('#hq-route-form button[type=submit]').click();
+    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('origin'),'Wa central market');
+    await page.locator('#hq-clear-route').click();
+    assert.equal(await page.locator('#hq-route-origin').inputValue(),'');
+    assert.equal(new URL(await page.locator('#hq-external-directions').getAttribute('href')).searchParams.has('origin'),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  {
+    const settings={...base,contact:{...base.contact,address:'HQ Wa XO-4613-8414'}};
+    const {page,errors}=await pageWith(390,settings);
+    await page.locator('#visit-map').waitFor();
+    assert.equal(await page.locator('#hq-route-form').isVisible(),false);
+    assert.equal(await page.locator('#hq-map-frame').getAttribute('src'),null);
+    await page.locator('#hq-load-map').click();
+    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('marker'),'10.10481701,-2.52945337');
+    assert.equal(new URL(await page.locator('#hq-external-directions').getAttribute('href')).searchParams.has('origin'),false);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  {
+    const {page,errors}=await pageWith(390,{...base,contact:{...base.contact,address:'Other branch XO-1234-5678'}});
+    assert.equal(await page.locator('#visit-map').isVisible(),false);
     assert.deepEqual(errors,[]);await page.close();
   }
   for (const width of [320, 390, 430, 768, 1024, 1200, 1280, 1440]) {

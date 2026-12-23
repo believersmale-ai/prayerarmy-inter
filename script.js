@@ -717,6 +717,9 @@ const hqDigitalAddress = settings => {
   const code = match ? match[0].toUpperCase() : '';
   return code ? { code, map: 'https://ghanapostgps.com/map/#' + code.replace(/-/g, '') } : null;
 };
+// Owner-confirmed coordinates for the published HQ address, not an inferred pin.
+const HQ_LOCATION = Object.freeze({code:'XO-4613-8414',lat:10.10481701,lng:-2.52945337});
+const hqLocationMatches = gps => gps?.code === HQ_LOCATION.code;
 const isHqWeekly = a => String(a?.location || '').trim().toLowerCase() === 'prayer army international hq, wa';
 function renderHqDirections(settings) {
   const gps = hqDigitalAddress(settings);
@@ -727,6 +730,120 @@ function renderHqDirections(settings) {
   });
   $$('[data-hq-gps-code]').forEach(el => el.textContent = gps?.code || '');
   $$('[data-hq-gps-container]').forEach(el => el.hidden = !gps);
+  $$('[data-hq-directions]').forEach(el => el.hidden = !hqLocationMatches(gps));
+  setupHqVisitMap(hqLocationMatches(gps));
+}
+
+let visitMap = null;
+function setupHqVisitMap(enabled) {
+  const panel = $('#visit-map');
+  if (!panel) return;
+  panel.hidden = !enabled;
+  if (!enabled) {
+    visitMap?.clear();
+    return;
+  }
+  if (visitMap) return;
+  const frame = $('#hq-map-frame'), placeholder = $('#hq-map-placeholder');
+  const load = $('#hq-load-map'), external = $('#hq-external-directions');
+  const form = $('#hq-route-form'), locationButton = $('#hq-current-location');
+  const mode = $('#hq-route-mode'), origin = $('#hq-route-origin'), clearButton = $('#hq-clear-route');
+  const status = $('#hq-map-status');
+  const destination = HQ_LOCATION.lat + ',' + HQ_LOCATION.lng;
+  let key = '', generation = 0, activeOrigin = '';
+  const current = () => !panel.hidden;
+  const googleLink = (start = '') => {
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.searchParams.set('api','1');
+    url.searchParams.set('destination',destination);
+    url.searchParams.set('travelmode',mode.value === 'walking' ? 'walking' : 'driving');
+    if (start) url.searchParams.set('origin',start);
+    return url.href;
+  };
+  const show = (url, title) => {
+    if (!current()) return;
+    frame.title = title;
+    frame.src = url;
+    frame.hidden = false;
+    placeholder.hidden = true;
+  };
+  const reset = () => {
+    generation++; activeOrigin = ''; origin.value = '';
+    frame.removeAttribute('src'); frame.hidden = true; placeholder.hidden = false;
+    status.textContent = ''; clearButton.hidden = true; locationButton.disabled = false;
+    external.href = googleLink(); load.textContent = 'Show map';
+  };
+  visitMap = {clear:reset};
+  external.href = googleLink();
+  function showChurch() {
+    reset();
+    const d=.008;
+    const url = new URL('https://www.openstreetmap.org/export/embed.html');
+    url.searchParams.set('bbox',[HQ_LOCATION.lng-d,HQ_LOCATION.lat-d,HQ_LOCATION.lng+d,HQ_LOCATION.lat+d].join(','));
+    url.searchParams.set('layer','mapnik');
+    url.searchParams.set('marker',destination);
+    show(url.href,'Map of Prayer Army International headquarters');
+    load.textContent='Reset map';
+  }
+  function routeFrom(start) {
+    if (!current() || !key || !start) return;
+    activeOrigin = start;
+    const url = new URL('https://www.google.com/maps/embed/v1/directions');
+    url.searchParams.set('key',key);
+    url.searchParams.set('origin',start);
+    url.searchParams.set('destination',destination);
+    url.searchParams.set('mode',mode.value === 'walking' ? 'walking' : 'driving');
+    show(url.href,'Directions to Prayer Army International headquarters');
+    external.href = googleLink(start);
+    clearButton.hidden = false; load.textContent='Reset map';
+    status.textContent='Route requested. Use Get directions in Google Maps if the embedded map is unavailable.';
+  }
+  load.addEventListener('click',showChurch);
+  // A deliberate in-page directions link opens the map and scrolls to it.
+  document.addEventListener('click',event=>{
+    if(current()&&event.target.closest?.('a[href="#visit-map"]')&&frame.hidden)showChurch();
+  });
+  if(location.hash==='#visit-map')showChurch();
+  clearButton.addEventListener('click',showChurch);
+  mode.addEventListener('change',() => {
+    if (activeOrigin) routeFrom(activeOrigin);
+    else external.href=googleLink();
+  });
+  form.addEventListener('submit',event => {
+    event.preventDefault();
+    generation++; locationButton.disabled=false;
+    const start=origin.value.trim();
+    if(!start){status.textContent='Enter your starting point first.';origin.focus();return;}
+    routeFrom(start);
+  });
+  locationButton.addEventListener('click',() => {
+    if(!current() || !key)return;
+    if(!navigator.geolocation){status.textContent='Location is unavailable. Enter your starting point instead.';return;}
+    const token=++generation;
+    locationButton.disabled=true;
+    status.textContent='Waiting for location permission…';
+    navigator.geolocation.getCurrentPosition(({coords}) => {
+      if(token!==generation||!current())return;
+      locationButton.disabled=false;
+      const {latitude,longitude}=coords;
+      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
+        status.textContent='Location is unavailable. Enter your starting point instead.';return;
+      }
+      origin.value='';
+      routeFrom(latitude.toFixed(5)+','+longitude.toFixed(5));
+    }, () => {
+      if(token!==generation||!current())return;
+      locationButton.disabled=false;
+      status.textContent='Location access was unavailable. Enter a starting point or open Google Maps.';
+    }, {enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+  });
+  fetch('/api/public/map-config',{credentials:'same-origin',cache:'no-store'})
+    .then(r=>r.ok?r.json():null)
+    .then(config=>{
+      if(typeof config?.embedKey==='string'&&/^[A-Za-z0-9_-]{20,100}$/.test(config.embedKey)){
+        key=config.embedKey;form.hidden=false;
+      }
+    }).catch(()=>{});
 }
 const publicWeekly = (settings) => (Array.isArray(settings.weekly) ? settings.weekly : []).filter(a =>
   a && typeof a.title === 'string' && a.title.trim() && a.published !== false && a.private !== true && a.visibility !== 'private'
@@ -1046,7 +1163,7 @@ const renderWeekly = (s) => {
         </div>
         ${a.description ? `<p>${escapeHtml(a.description)}</p>` : ''}
         ${a.location ? `<span class="weekly-where">${escapeHtml(a.location)}</span>` : ''}
-        ${gps ? `<div class="weekly-gps"><span>GhanaPostGPS: <strong>${escapeHtml(gps.code)}</strong></span><a class="hq-gps-link" href="${escapeHtml(gps.map)}" target="_blank" rel="noopener noreferrer">Open GPS map</a></div>` : ''}
+        ${gps ? `<div class="weekly-gps"><span>GhanaPostGPS: <strong>${escapeHtml(gps.code)}</strong></span><a class="hq-gps-link" href="${escapeHtml(gps.map)}" target="_blank" rel="noopener noreferrer">Open GPS map</a>${hqLocationMatches(gps) ? '<a class="hq-gps-link" href="#visit-map">Map &amp; directions</a>' : ''}</div>` : ''}
         ${parseTimeRange(a.time) && (DAY_ORDER.includes(a.day) || a.day === 'Every day') ? `<button type="button" class="chip-btn" data-wk-i="${items.indexOf(a)}">＋ Add to calendar</button>` : ''}
       </article>`;
   }).join('');

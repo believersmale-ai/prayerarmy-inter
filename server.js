@@ -347,6 +347,11 @@ async function getStoredSettings() {
   const [stored]=await db.execute('SELECT settings_json,revision FROM site_settings_store WHERE id=1');
   return {settings:JSON.parse(stored[0].settings_json),revision:Number(stored[0].revision)};
 }
+// This is a browser-visible, website-and-Embed-API-restricted key only.
+app.get('/api/public/map-config',(_req,res)=>{
+  const key=String(process.env.PAI_PUBLIC_GOOGLE_MAPS_EMBED_KEY||'').trim();
+  res.set('Cache-Control','no-store').json({embedKey:/^[A-Za-z0-9_-]{20,100}$/.test(key)?key:''});
+});
 app.get('/api/settings',async(req,res)=>{
   try{
     const {settings,revision}=await getStoredSettings();
