@@ -18,6 +18,7 @@ import db from './database.js';
 import { createPublicAccountRouter } from './public-auth.js';
 import { createStore, route } from './node-common.js';
 import { applyOfficialFoundation, upgradeOfficialFoundation } from './official-foundation.js';
+import { applyOfficialWeekly, upgradeOfficialWeekly } from './official-weekly.js';
 import { createStaff, hashPassword, sameOrigin } from './node-auth.js';
 import { createContent } from './node-content.js';
 import { registerMediaPosts } from './media-posts.js';
@@ -107,7 +108,7 @@ const store = createStore(db);
 const staff = createStaff(store);
 const content = createContent(store, staff, getStoredSettings, UPLOAD_DIR);
 const pages = registerPages(app, { content, store, root: __dirname, uploadsDir: UPLOAD_DIR,
-  getFallbackSettings: () => { try { const s = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); delete s.passkey; delete s.notifications; return applyOfficialFoundation(s); } catch { return {}; } } });
+  getFallbackSettings: () => { try { const s = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); delete s.passkey; delete s.notifications; return applyOfficialWeekly(applyOfficialFoundation(s)); } catch { return {}; } } });
 content.register(app);
 const church = createChurchManagement(store, staff);
 app.use('/api/church', church.router);
@@ -364,7 +365,10 @@ app.post('/api/settings',...staff.permit('settings'),requireSettingsOrigin,async
     if(!next||typeof next!=='object'||Array.isArray(next))return res.status(400).json({error:'Settings must be a JSON object'});
     // Only public website settings are accepted, never admin credentials.
     const cleanSettings={...next};delete cleanSettings.passkey;delete cleanSettings.notifications;
-    if (!req.staff.permissions.includes('security')) cleanSettings.tracking=(await getStoredSettings()).settings.tracking || {};
+    // Preserve the seed marker when older admin clients save settings.
+    const stored = (await getStoredSettings()).settings;
+    if (stored.weeklyScheduleVersion != null) cleanSettings.weeklyScheduleVersion = stored.weeklyScheduleVersion;
+    if (!req.staff.permissions.includes('security')) cleanSettings.tracking=stored.tracking || {};
     const json=JSON.stringify(cleanSettings);
     if(Buffer.byteLength(json,'utf8')>8*1024*1024)return res.status(413).json({error:'Settings too large'});
     const expected=Number(req.get('If-Match-Settings-Revision'));
@@ -662,6 +666,10 @@ async function startServer() {
       }
     }
     await upgradeOfficialFoundation(getStoredSettings, async (settings, revision) => {
+      const [result] = await db.execute("UPDATE site_settings_store SET settings_json=?,revision=revision+1 WHERE id=1 AND revision=?", [JSON.stringify(settings),revision]);
+      return Boolean(result.affectedRows);
+    });
+    await upgradeOfficialWeekly(getStoredSettings, async (settings, revision) => {
       const [result] = await db.execute("UPDATE site_settings_store SET settings_json=?,revision=revision+1 WHERE id=1 AND revision=?", [JSON.stringify(settings),revision]);
       return Boolean(result.affectedRows);
     });

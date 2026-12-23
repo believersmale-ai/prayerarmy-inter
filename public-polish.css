@@ -1132,3 +1132,26 @@ html{background:var(--pai-night)}
   #primary-nav .nav-watch.has-live-service summary span {margin-inline-end:auto;}
   #primary-nav .nav-watch-links {position:static; margin:0 8px 8px; background:transparent; border:0; box-shadow:none; padding:0 0 0 7px;}
 }
+
+/* Weekly service artwork: real ministry photographs and editable, live text. */
+#weekly {scroll-margin-top:calc(var(--header-h,90px) + 14px);}
+#weekly .weekly-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;}
+#weekly .weekly-card {min-width:0;padding:0 0 16px;gap:12px;overflow:hidden;border:1px solid #d9cbae;border-top:0;border-radius:12px;background:#fffdf8;color:#17263a;}
+#weekly .weekly-art {position:relative;isolation:isolate;display:flex;min-height:285px;align-items:flex-end;overflow:hidden;background:#13243a;color:#fff;}
+#weekly .weekly-art-photo {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;z-index:-2;}
+#weekly .weekly-art::after {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,18,30,.24),rgba(22,28,41,.32) 30%,rgba(19,24,33,.95) 85%);}
+#weekly .weekly-art-copy {padding:16px;display:grid;gap:7px;width:100%;}
+#weekly .weekly-art-brand {display:flex;gap:7px;align-items:center;font-size:.64rem;line-height:1.25;letter-spacing:.07em;text-transform:uppercase;font-weight:750;color:#f6e7c1;}
+#weekly .weekly-when {gap:6px 9px;align-items:center;margin-top:4px;}
+#weekly :is(.weekly-day,.weekly-time) {color:#f1d395;}
+#weekly .weekly-time {font-weight:750;padding:4px 7px;border:1px solid #efce8d;border-radius:4px;}
+#weekly .weekly-card h4 {color:white;font:700 clamp(1.28rem,2.4vw,1.7rem)/1.16 Georgia,serif;margin:0;}
+#weekly .weekly-card > :is(p,.weekly-where,.chip-btn) {margin:0 16px;color:#26374b;}
+#weekly .weekly-card > .chip-btn {margin-top:auto;min-height:44px;align-self:flex-start;}
+#weekly .weekly-card.is-today {outline:2px solid #b28b4d;outline-offset:2px;}
+#calendar-agenda {max-height:440px;overflow:auto;scrollbar-gutter:stable;}
+#calendar-agenda .calendar-weekly-event {grid-template-columns:60px minmax(0,1fr);gap:10px;align-items:center;}
+.calendar-service-photo {width:60px;height:48px;object-fit:cover;border-radius:5px;}
+.calendar-event-detail {display:grid;gap:3px;min-width:0;}
+@media(max-width:1050px){#weekly .weekly-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){#weekly .weekly-grid{grid-template-columns:1fr;}#weekly .weekly-art{min-height:265px;}#calendar-agenda{max-height:380px;}}

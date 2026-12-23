@@ -632,6 +632,10 @@ const weeklyRowHtml = (a = {}) => `
       <div class="form-group"><label>Activity</label><input type="text" class="wk-title" value="${escAttr(a.title)}" placeholder="Sunday Worship Service"></div>
       <div class="form-group"><label>Location (optional)</label><input type="text" class="wk-location" value="${escAttr(a.location)}" placeholder="Main sanctuary, Wa"></div>
     </div>
+    <div class="form-grid-2">
+      <div class="form-group"><label>First published date (optional)</label><input type="date" class="wk-start" value="${escAttr(a.startsOn)}"></div>
+      <div class="form-group"><label>Service artwork photo (pick from library)</label><input type="text" class="wk-image" list="event-image-options" value="${escAttr(a.image)}" placeholder="assets/images/..."></div>
+    </div>
     <div class="form-group"><label>Short description (optional)</label><textarea class="wk-desc" rows="2">${escAttr(a.description)}</textarea></div>
   </div>`;
 
@@ -716,6 +720,8 @@ const collectWeeklyRows = () => $$('#weekly-editor .repeat-row').map(row => ({
   time: $('.wk-time', row).value.trim(),
   title: $('.wk-title', row).value.trim(),
   location: $('.wk-location', row).value.trim(),
+  startsOn: $('.wk-start', row).value,
+  image: $('.wk-image', row).value.trim(),
   description: $('.wk-desc', row).value.trim()
 })).filter(a => a.title);
 

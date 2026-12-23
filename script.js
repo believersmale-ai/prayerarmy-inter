@@ -696,11 +696,39 @@ const calendarTime = calendarFmt({ hour: 'numeric', minute: '2-digit' });
 const thisMonth = new Date();
 let selectedCalendarMonth = new Date(Date.UTC(thisMonth.getUTCFullYear(), thisMonth.getUTCMonth(), 1));
 let publishedCalendarEvents = [];
+let calendarWeeklyActivities = [];
 const calendarDay = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 const parseCalendarDate = (s) => {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|T.*(?:Z|[+-]\d{2}:\d{2})$)/i.test(s)) return null;
   const d = new Date(s);
   return Number.isFinite(d.getTime()) ? d : null;
+};
+// Only public same-site library photos are used for weekly artwork.
+const weeklyPhoto = (value) => {
+  try {
+    const url = new URL(String(value || ''), location.origin + '/');
+    if (url.origin !== location.origin || !/^\/assets\/(images|uploads)\//.test(url.pathname)) return '';
+    return url.href;
+  } catch { return ''; }
+};
+const publicWeekly = (settings) => (Array.isArray(settings.weekly) ? settings.weekly : []).filter(a =>
+  a && typeof a.title === 'string' && a.title.trim() && a.published !== false && a.private !== true && a.visibility !== 'private'
+);
+const weeklyOccurrences = (activities, first, next) => {
+  const result = [];
+  for (const a of activities) {
+    const day = DAY_ORDER.indexOf(a.day), daily = a.day === 'Every day';
+    const t = parseTimeRange(a.time);
+    if ((!daily && day < 0) || !t) continue;
+    const begins = parseCalendarDate(a.startsOn);
+    for (let key = first; key < next; key += 86400000) {
+      if (begins && key < calendarDay(begins)) continue;
+      if (!daily && new Date(key).getUTCDay() !== day) continue;
+      const start = new Date(key + (t.sh * 60 + t.sm) * 60000);
+      result.push({ title: a.title.trim(), start, end: start, first: key, last: key, timed: true, weekly: true, image: weeklyPhoto(a.image) });
+    }
+  }
+  return result;
 };
 function drawPublicCalendar() {
   if (!calendarRoot) return;
@@ -708,6 +736,13 @@ function drawPublicCalendar() {
   const first = Date.UTC(year, month, 1), next = Date.UTC(year, month + 1, 1);
   const count = new Date(next - 1).getUTCDate(), offset = selectedCalendarMonth.getUTCDay();
   const events = publishedCalendarEvents.filter(ev => ev.first < next && ev.last >= first);
+  const seen = new Set(events.map(ev => ev.title.toLowerCase() + '|' + ev.start.toISOString()));
+  for (const ev of weeklyOccurrences(calendarWeeklyActivities, first, next)) {
+    const key = ev.title.toLowerCase() + '|' + ev.start.toISOString();
+    if (seen.has(key)) continue;
+    seen.add(key); events.push(ev);
+  }
+  events.sort((a, b) => a.start - b.start);
   $('#calendar-month').textContent = calendarMonth.format(selectedCalendarMonth);
   const body = $('#calendar-days'), agenda = $('#calendar-agenda');
   body.replaceChildren(); agenda.replaceChildren();
@@ -735,12 +770,21 @@ function drawPublicCalendar() {
     title.textContent = ev.title;
     when.dateTime = ev.start.toISOString();
     when.textContent = calendarDate.format(ev.start) + (ev.timed ? ' · ' + calendarTime.format(ev.start) : '') + (ev.last !== ev.first ? ' to ' + calendarDate.format(ev.end) : '');
-    li.append(title, when); agenda.append(li);
+    if (ev.image && ev.weekly) {
+      const img = document.createElement('img');
+      img.src = ev.image; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      img.className = 'calendar-service-photo';
+      li.append(img); li.classList.add('calendar-weekly-event');
+    }
+    const details = document.createElement('div');
+    details.className = 'calendar-event-detail';
+    details.append(title, when); li.append(details); agenda.append(li);
   }
   $('#calendar-empty').hidden = events.length > 0;
 }
 function renderPublicCalendar(settings) {
   if (!calendarRoot) return;
+  calendarWeeklyActivities = publicWeekly(settings);
   const seen = new Set();
   publishedCalendarEvents = [settings.event, ...(Array.isArray(settings.events) ? settings.events : [])].flatMap(ev => {
     if (!ev || ev.published === false || ev.private === true || ev.visibility === 'private') return [];
@@ -796,7 +840,9 @@ const renderEvents = (s) => {
     eventsState.list = [];
     eventsState.index = eventsState.count = 0;
     track.style.transform = '';
-    track.innerHTML = '<article class="event-empty"><h3>Upcoming programmes</h3><p>No upcoming events are currently announced. Follow our official channels or get in touch for ministry updates.</p><a class="btn btn-dark" href="#contact">Contact the ministry <span aria-hidden="true">→</span></a></article>';
+    track.innerHTML = publicWeekly(s).length
+      ? '<article class="event-empty"><h3>Our weekly services</h3><p>Join our regular gatherings. Check the weekly programme and church calendar for service times.</p><a class="btn btn-dark" href="#weekly">View weekly services <span aria-hidden="true">→</span></a></article>'
+      : '<article class="event-empty"><h3>Upcoming programmes</h3><p>No upcoming events are currently announced. Follow our official channels or get in touch for ministry updates.</p><a class="btn btn-dark" href="#contact">Contact the ministry <span aria-hidden="true">→</span></a></article>';
     const controls = $('#events-controls'), dots = $('#events-dots');
     if (controls) controls.hidden = true;
     if (dots) dots.replaceChildren();
@@ -910,8 +956,12 @@ const wireEventsUI = () => {
     const now = new Date();
     const everyDay = a.day === 'Every day';
     const dayIdx = everyDay ? now.getUTCDay() : DAY_ORDER.indexOf(a.day);
-    const diff = (dayIdx - now.getUTCDay() + 7) % 7;
-    const d = (h, m) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diff, h, m));
+    const begins = parseCalendarDate(a.startsOn);
+    const base = new Date(Math.max(calendarDay(now), begins ? calendarDay(begins) : 0));
+    const dailyIdx = everyDay ? base.getUTCDay() : dayIdx;
+    let diff = (dailyIdx - base.getUTCDay() + 7) % 7;
+    const d = (h, m) => new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + diff, h, m));
+    if (d(t.sh, t.sm) < now) diff += everyDay ? 1 : 7;
     const start = d(t.sh, t.sm);
     let end = d(t.eh, t.em);
     if (end <= start) end = new Date(start.getTime() + 36e5);
@@ -950,22 +1000,31 @@ const wireEventsUI = () => {
 const renderWeekly = (s) => {
   const wrap = $('#weekly'), grid = $('#weekly-grid');
   if (!wrap || !grid) return;
-  const items = (Array.isArray(s.weekly) ? s.weekly : []).filter(a => a && a.title);
+  const items = publicWeekly(s);
   if (!items.length) { wrap.hidden = true; return; }
   const idx = (d) => { const i = DAY_ORDER.indexOf(d); return i === -1 ? 7 : i; };
-  items.sort((a, b) => idx(a.day) - idx(b.day) || String(a.time || '').localeCompare(String(b.time || '')));
-  const today = DAY_ORDER[new Date().getDay()];
+  const minutes = a => { const t = parseTimeRange(a.time); return t ? t.sh * 60 + t.sm : 1440; };
+  items.sort((a, b) => idx(a.day) - idx(b.day) || minutes(a) - minutes(b));
+  const today = DAY_ORDER[new Date().getUTCDay()];
   weeklyState.items = items;
   grid.innerHTML = items.map(a => {
-    const isToday = a.day === today || a.day === 'Every day';
+    const date = parseCalendarDate(a.startsOn);
+    const isToday = (!date || calendarDay(new Date()) >= calendarDay(date)) && (a.day === today || a.day === 'Every day');
+    const photo = weeklyPhoto(a.image);
     return `
-      <article class="weekly-card${isToday ? ' is-today' : ''}">
-        <div class="weekly-when">
-          <span class="weekly-day">${escapeHtml(a.day || '')}</span>
-          ${a.time ? `<span class="weekly-time">${escapeHtml(a.time)}</span>` : ''}
-          ${isToday ? '<span class="weekly-today">Today</span>' : ''}
+      <article class="weekly-card${isToday ? ' is-today' : ''}${photo ? ' has-weekly-art' : ''}">
+        <div class="weekly-art">
+          ${photo ? `<img class="weekly-art-photo" src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async">` : ''}
+          <div class="weekly-art-copy">
+            <span class="weekly-art-brand">Prayer Army International</span>
+            <div class="weekly-when">
+              <span class="weekly-day">${escapeHtml(a.day || '')}</span>
+              ${a.time ? `<span class="weekly-time">${escapeHtml(a.time)} · GMT</span>` : ''}
+              ${isToday ? '<span class="weekly-today">Today</span>' : ''}
+            </div>
+            <h4>${escapeHtml(a.title)}</h4>
+          </div>
         </div>
-        <h4>${escapeHtml(a.title)}</h4>
         ${a.description ? `<p>${escapeHtml(a.description)}</p>` : ''}
         ${a.location ? `<span class="weekly-where">${escapeHtml(a.location)}</span>` : ''}
         ${parseTimeRange(a.time) && (DAY_ORDER.includes(a.day) || a.day === 'Every day') ? `<button type="button" class="chip-btn" data-wk-i="${items.indexOf(a)}">＋ Add to calendar</button>` : ''}
