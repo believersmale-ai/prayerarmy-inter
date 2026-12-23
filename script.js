@@ -734,7 +734,21 @@ function renderHqDirections(settings) {
   setupHqVisitMap(hqLocationMatches(gps));
 }
 
-let visitMap = null;
+let visitMap = null, mapLibrary = null;
+function loadMapLibrary() {
+  if(window.L?.map)return Promise.resolve(window.L);
+  if(!mapLibrary)mapLibrary=new Promise((resolve,reject)=>{
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.href='/assets/vendor/leaflet/leaflet.css';
+    document.head.append(style);
+    const script=document.createElement('script');
+    script.src='/assets/vendor/leaflet/leaflet.js';
+    script.onload=()=>window.L?.map?resolve(window.L):reject(Error('Map library unavailable'));
+    script.onerror=()=>{script.remove();style.remove();mapLibrary=null;reject(Error('Map library unavailable'));};
+    document.head.append(script);
+  });
+  return mapLibrary;
+}
 function setupHqVisitMap(enabled) {
   const panel = $('#visit-map');
   if (!panel) return;
@@ -744,13 +758,14 @@ function setupHqVisitMap(enabled) {
     return;
   }
   if (visitMap) return;
-  const frame = $('#hq-map-frame'), placeholder = $('#hq-map-placeholder');
+  const raster=$('#hq-raster-map'), frame = $('#hq-map-frame'), placeholder = $('#hq-map-placeholder');
   const load = $('#hq-load-map'), external = $('#hq-external-directions');
   const form = $('#hq-route-form'), locationButton = $('#hq-current-location');
   const mode = $('#hq-route-mode'), origin = $('#hq-route-origin'), clearButton = $('#hq-clear-route');
   const status = $('#hq-map-status');
   const destination = HQ_LOCATION.lat + ',' + HQ_LOCATION.lng;
-  let key = '', generation = 0, activeOrigin = '';
+  let key = '', generation = 0, activeOrigin = '', rasterMap=null;
+  const hideRaster=()=>{if(rasterMap){rasterMap.remove();rasterMap=null;}raster.hidden=true;};
   const current = () => !panel.hidden;
   const googleLink = (start = '') => {
     const url = new URL('https://www.google.com/maps/dir/');
@@ -762,6 +777,7 @@ function setupHqVisitMap(enabled) {
   };
   const show = (url, title) => {
     if (!current()) return;
+    hideRaster();
     frame.title = title;
     frame.src = url;
     frame.hidden = false;
@@ -769,25 +785,43 @@ function setupHqVisitMap(enabled) {
   };
   const reset = () => {
     generation++; activeOrigin = ''; origin.value = '';
+    hideRaster();
     frame.removeAttribute('src'); frame.hidden = true; placeholder.hidden = false;
     status.textContent = ''; clearButton.hidden = true; locationButton.disabled = false;
     external.href = googleLink(); load.textContent = 'Show map';
   };
   visitMap = {clear:reset};
   external.href = googleLink();
-  function showChurch() {
+  async function showChurch() {
     reset();
-    const d=.008;
-    const url = new URL('https://www.openstreetmap.org/export/embed.html');
-    url.searchParams.set('bbox',[HQ_LOCATION.lng-d,HQ_LOCATION.lat-d,HQ_LOCATION.lng+d,HQ_LOCATION.lat+d].join(','));
-    url.searchParams.set('layer','mapnik');
-    url.searchParams.set('marker',destination);
-    show(url.href,'Map of Prayer Army International headquarters');
+    const token=generation;
     load.textContent='Reset map';
+    status.textContent='Loading map…';
+    try {
+      const leaflet=await loadMapLibrary();
+      if(token!==generation||!current())return;
+      raster.hidden=false;placeholder.hidden=true;
+      rasterMap=leaflet.map(raster,{scrollWheelZoom:false}).setView([HQ_LOCATION.lat,HQ_LOCATION.lng],16);
+      const activeMap=rasterMap;
+      const tiles=leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+        maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report map issue</a>'
+      });
+      let loaded=false;
+      tiles.on('tileload',()=>{if(rasterMap===activeMap){loaded=true;status.textContent='';}});
+      tiles.on('load',()=>{if(rasterMap===activeMap&&!loaded)status.textContent='Map tiles are unavailable. Open Google Maps for directions.';});
+      tiles.addTo(activeMap);
+      leaflet.marker([HQ_LOCATION.lat,HQ_LOCATION.lng],{title:'Prayer Army International HQ',alt:'Prayer Army International HQ'}).addTo(activeMap)
+        .bindPopup('Prayer Army International HQ · XO-4613-8414').openPopup();
+    } catch {
+      if(token!==generation||!current())return;
+      hideRaster();placeholder.hidden=false;
+      status.textContent='The map is unavailable in this browser. Open Google Maps for directions.';
+    }
   }
   function routeFrom(start) {
     if (!current() || !key || !start) return;
-    activeOrigin = start;
+    generation++;activeOrigin = start;
     const url = new URL('https://www.google.com/maps/embed/v1/directions');
     url.searchParams.set('key',key);
     url.searchParams.set('origin',start);
@@ -801,7 +835,7 @@ function setupHqVisitMap(enabled) {
   load.addEventListener('click',showChurch);
   // A deliberate in-page directions link opens the map and scrolls to it.
   document.addEventListener('click',event=>{
-    if(current()&&event.target.closest?.('a[href="#visit-map"]')&&frame.hidden)showChurch();
+    if(current()&&event.target.closest?.('a[href="#visit-map"]')&&frame.hidden&&raster.hidden)showChurch();
   });
   if(location.hash==='#visit-map')showChurch();
   clearButton.addEventListener('click',showChurch);

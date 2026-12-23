@@ -38,6 +38,7 @@ async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedT
   await page.route('**/*', async route => {
     const u = new URL(route.request().url());
     if (u.origin !== 'https://pai.test') {
+      if(u.origin==='https://tile.openstreetmap.org') return route.fulfill({path:join(root,'assets/vendor/leaflet/images/marker-icon.png')});
       if(['https://www.openstreetmap.org','https://www.google.com'].includes(u.origin)) return route.fulfill({contentType:'text/html',body:'<p>Map provider test fixture</p>'});
       return route.abort();
     }
@@ -58,7 +59,7 @@ async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedT
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="black"/></svg>',
     });
     const path = u.pathname === '/'  ? 'index.html' : u.pathname === '/academy' ? 'academy-landing.html' : u.pathname.slice(1);
-    if (!publicFiles.has(path) && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
+    if (!publicFiles.has(path) && !path.startsWith('assets/vendor/leaflet/') && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
       return route.fulfill({ status: 404, body: 'Not found' });
     return route.fulfill({ path: join(root, path) });
   });
@@ -132,7 +133,9 @@ try {
     assert.equal(external.searchParams.get('destination'),'10.10481701,-2.52945337');
     assert.equal(external.searchParams.has('origin'),false);
     await page.locator('#weekly a[href="#visit-map"]').first().click();
-    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('marker'),'10.10481701,-2.52945337');
+    await page.locator('#hq-raster-map .leaflet-marker-icon').waitFor();
+    assert.equal(await page.locator('#hq-map-frame').isVisible(),false);
+    assert.match(await page.locator('#hq-raster-map').innerText(),/OpenStreetMap/);
     await page.locator('#hq-current-location').click();
     await page.waitForFunction(()=>document.querySelector('#hq-map-frame').src.includes('/directions?'));
     const gpsRoute=new URL(await page.locator('#hq-map-frame').getAttribute('src'));
@@ -156,7 +159,9 @@ try {
     assert.equal(await page.locator('#hq-route-form').isVisible(),false);
     assert.equal(await page.locator('#hq-map-frame').getAttribute('src'),null);
     await page.locator('#hq-load-map').click();
-    assert.equal(new URL(await page.locator('#hq-map-frame').getAttribute('src')).searchParams.get('marker'),'10.10481701,-2.52945337');
+    await page.locator('#hq-raster-map .leaflet-marker-icon').waitFor();
+    assert.equal(await page.locator('#hq-map-frame').isVisible(),false);
+    assert.match(await page.locator('#hq-raster-map').innerText(),/OpenStreetMap/);
     assert.equal(new URL(await page.locator('#hq-external-directions').getAttribute('href')).searchParams.has('origin'),false);
     assert.deepEqual(errors,[]);await page.close();
   }
