@@ -788,7 +788,7 @@ function setupHqVisitMap(enabled) {
     hideRaster();
     frame.removeAttribute('src'); frame.hidden = true; placeholder.hidden = false;
     status.textContent = ''; clearButton.hidden = true; locationButton.disabled = false;
-    external.href = googleLink(); load.textContent = 'Show map';
+    external.href = googleLink(); load.textContent = key ? 'Show satellite map' : 'Show map';
   };
   visitMap = {clear:reset};
   external.href = googleLink();
@@ -796,6 +796,15 @@ function setupHqVisitMap(enabled) {
     reset();
     const token=generation;
     load.textContent='Reset map';
+    if(key) {
+      const url = new URL('https://www.google.com/maps/embed/v1/place');
+      url.searchParams.set('key',key);
+      url.searchParams.set('q',destination);
+      url.searchParams.set('zoom','17');
+      url.searchParams.set('maptype','satellite');
+      show(url.href,'Satellite map of Prayer Army International HQ');
+      return;
+    }
     status.textContent='Loading map…';
     try {
       const leaflet=await loadMapLibrary();
@@ -827,10 +836,12 @@ function setupHqVisitMap(enabled) {
     url.searchParams.set('origin',start);
     url.searchParams.set('destination',destination);
     url.searchParams.set('mode',mode.value === 'walking' ? 'walking' : 'driving');
-    show(url.href,'Directions to Prayer Army International headquarters');
+    url.searchParams.set('maptype','satellite');
+    url.searchParams.set('units','metric');
+    show(url.href,'Satellite directions to Prayer Army International headquarters');
     external.href = googleLink(start);
     clearButton.hidden = false; load.textContent='Reset map';
-    status.textContent='Route requested. Use Get directions in Google Maps if the embedded map is unavailable.';
+    status.textContent='Route requested. Your directions will appear on the satellite map below.';
   }
   load.addEventListener('click',showChurch);
   // A deliberate in-page directions link opens the map and scrolls to it.
@@ -868,14 +879,19 @@ function setupHqVisitMap(enabled) {
     }, () => {
       if(token!==generation||!current())return;
       locationButton.disabled=false;
-      status.textContent='Location access was unavailable. Enter a starting point or open Google Maps.';
+      status.textContent='Location access was unavailable. Enter a starting point to see directions.';
     }, {enableHighAccuracy:false,timeout:12000,maximumAge:60000});
   });
   fetch('/api/public/map-config',{credentials:'same-origin',cache:'no-store'})
     .then(r=>r.ok?r.json():null)
     .then(config=>{
       if(typeof config?.embedKey==='string'&&/^[A-Za-z0-9_-]{20,100}$/.test(config.embedKey)){
-        key=config.embedKey;form.hidden=false;
+        key=config.embedKey;
+        form.hidden=false;
+        external.hidden=true;
+        // Replace an already-open street map with the satellite map in the same section.
+        if(current() && (location.hash==='#visit-map'||!raster.hidden||!placeholder.hidden&&load.textContent==='Reset map'))showChurch();
+        else load.textContent='Show satellite map';
       }
     }).catch(()=>{});
 }
