@@ -107,6 +107,17 @@ try {
     assert.deepEqual(errors,[]);
     await page.close();
   }
+  {
+    const {page,errors}=await pageWith(390,{...base,
+      weekly:bundled.weekly,contact:{...base.contact,address:'Headquarters: DVLA-Upper West Region, Ghana, XO-4613-8414'}
+    },'reduce','2026-12-23T16:00:00Z');
+    await page.locator('#weekly .weekly-card').first().waitFor();
+    assert.equal(await page.locator('#weekly .weekly-gps a').count(),4);
+    assert.equal(await page.locator('#weekly .weekly-gps a').first().getAttribute('href'),'https://ghanapostgps.com/map/#XO46138414');
+    assert.equal(await page.locator('[data-hq-gps-code]').innerText(),'XO-4613-8414');
+    assert.equal(await page.locator('#events-calendar [data-hq-gps]').isVisible(),true);
+    assert.deepEqual(errors,[]);await page.close();
+  }
   for (const width of [320, 390, 430, 768, 1024, 1200, 1280, 1440]) {
     const { page, errors } = await pageWith(width);
     const viewport = await page.evaluate(() => ({

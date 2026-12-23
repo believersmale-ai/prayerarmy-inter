@@ -1155,3 +1155,13 @@ html{background:var(--pai-night)}
 .calendar-event-detail {display:grid;gap:3px;min-width:0;}
 @media(max-width:1050px){#weekly .weekly-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:560px){#weekly .weekly-grid{grid-template-columns:1fr;}#weekly .weekly-art{min-height:265px;}#calendar-agenda{max-height:380px;}}
+
+
+/* Link the public GhanaPostGPS digital address without inventing coordinates. */
+.hq-gps-link[hidden], [data-hq-gps-container][hidden] {display:none!important;}
+.hq-gps-link {display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:.85rem;text-decoration:underline;text-underline-offset:3px;color:#73511c;}
+.hq-gps-link:focus-visible {outline:2px solid currentColor;outline-offset:3px;}
+#contact .contact-gps {color:var(--gold2,#e1bc73);}
+.calendar-gps {display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:7px;color:#526071;font-size:.85rem;}
+#weekly .weekly-gps {display:grid;gap:0;margin:0 16px;color:#26374b;font-size:.78rem;}
+#weekly .weekly-gps .hq-gps-link {align-self:start;width:fit-content;}
