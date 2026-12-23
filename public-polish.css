@@ -1203,3 +1203,9 @@ html{background:var(--pai-night)}
 #hq-raster-map .leaflet-popup-content {color:#192032;}
 #hq-raster-map a {color:#07588a;}
 @media(max-width:760px){#hq-raster-map{height:320px;min-height:320px;}}
+
+/* Put the location button first when satellite routing is activated. */
+#hq-route-form:not([hidden]) {margin-top:12px;}
+#hq-route-form #hq-current-location {justify-self:start;}
+#hq-route-form #hq-current-location:focus-visible {outline:2px solid white;outline-offset:3px;}
+#visit-map{scroll-margin-top:clamp(110px,14vw,180px);}
