@@ -2877,21 +2877,22 @@ $('#btn-toggle-legacy')?.addEventListener('click', async () => {
 $('#btn-change-my-password')?.addEventListener('click', async () => {
   const input = $('#my-new-password');
   const pw = input.value;
-  if (pw.length < 10) { showToast('Use at least 10 characters', 'error'); return; }
+  const current = $('#my-current-password');
+  if (!current.value || pw.length < 12 || pw.length > 128 || pw===current.value) { showToast('Enter your current password and a different new password of 12–128 characters', 'error'); return; }
   try {
     await ensureFreshToken();
     const res = await _origFetch(`${SUPABASE_URL}/auth/v1/user`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${getPasskey()}` },
-      body: JSON.stringify({ password: pw })
+      body: JSON.stringify({ currentPassword: current.value, password: pw })
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showToast(/reauth|nonce|recent/i.test(body.msg || body.message || '') ? 'For safety, sign out and sign in again, then change your password.' : (body.msg || body.message || 'Could not change the password'), 'error');
+      showToast(/reauth|nonce|recent/i.test(body.msg || body.message || '') ? 'For safety, sign out and sign in again, then change your password.' : (body.error || body.msg || body.message || 'Could not change the password'), 'error');
       return;
     }
-    input.value = '';
-    showToast('Password updated', 'success');
+    input.value = ''; current.value='';
+    signOutToLogin('Password updated. Sign in again with your new password.');
   } catch { showToast('Network error while changing the password', 'error'); }
 });
 

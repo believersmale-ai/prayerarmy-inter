@@ -121,6 +121,13 @@ const admissions=createAcademyAdmissionsRouter({db,staff});
 app.use('/api/academy/admissions',admissions.publicRouter);
 app.use('/api/academy/staff/admissions',admissions.adminRouter);
 app.use('/api/academy/instructor', createAcademyInstructorRouter({db,staff}));
+app.get('/reset-password', (req,res) => res
+  .set('Cache-Control','no-store').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex,nofollow')
+  .set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+  .sendFile(path.join(__dirname,'reset-password.html')));
+app.get('/change-password', (req,res)=>res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex,nofollow').set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'").sendFile(path.join(__dirname,'change-password.html')));
+for (const f of ['reset-password.css','reset-password-ui.js','change-password-ui.js']) app.get('/'+f,(req,res) =>
+  res.set('Cache-Control','no-store').sendFile(path.join(__dirname,f)));
 app.get('/academy/apply',(req,res)=>res.set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-apply.html')));
 app.get('/academy/activate',(req,res)=>res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex,nofollow').sendFile(path.join(__dirname,'academy-activate.html')));
 app.get('/academy/login/student',(req,res)=>res.set('X-Robots-Tag','noindex, nofollow').set('Cache-Control','no-store').sendFile(path.join(__dirname,'academy-login-student.html')));
@@ -656,7 +663,7 @@ async function startServer() {
     await store.initialize({ ...(legacy ? { legacyEnabled: true, passkeyHash: await hashPassword(legacy) } : {}), ...(legacySeed.notifications && typeof legacySeed.notifications === 'object' ? { notifications: legacySeed.notifications } : {}) });
     await provisionInitialAdmin();
     if (process.env.PAI_PUBLIC_ACCOUNTS_ENABLED === 'true') {
-      for (const file of ['001_public_identity.sql', '002_membership_configuration.sql']) {
+      for (const file of ['001_public_identity.sql', '002_membership_configuration.sql', '021_public_password_reset.sql']) {
         const sql = fs.readFileSync(path.join(__dirname, 'migrations', file), 'utf8');
         for (const statement of sql.replace(/^--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await db.query(statement);
       }

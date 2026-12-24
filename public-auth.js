@@ -1,6 +1,8 @@
 // Shared public identity API. Deliberately separate from staff admin sessions.
 // Routes stay disabled until staging migration, email verification and QA are ready.
 import { Router } from 'express';
+import { registerPasswordReset } from './public-password-reset.js';
+import { createStore, route, check } from './node-common.js';
 import { createAcademyStudentRouter } from './academy-student.js';
 import { randomBytes, createHash, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -166,12 +168,31 @@ export function createPublicAccountRouter(db, {memberRouter,academyClaimRouter} 
       const [policyRows]=await db.execute('SELECT require_email_verification FROM membership_configuration WHERE id=1');
       if (!account || !valid || account.status!=='active' || !policyRows.length || (policyRows[0].require_email_verification && !account.email_verified_at)) return res.status(401).json({error:'Invalid credentials'});
       const token=randomBytes(32).toString('hex'),hash=digest(token);
-      await db.execute('INSERT INTO public_auth_tokens (account_id,token_hash,purpose,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))',[account.id,hash,'session']);
-      await db.execute('UPDATE public_accounts SET last_login_at=UTC_TIMESTAMP() WHERE id=?',[account.id]);
+      const connection=await db.getConnection();
+      let signedIn;
+      try {
+        await connection.beginTransaction();
+        const [freshRows]=await connection.execute('SELECT id,email,display_name,password_hash,status,email_verified_at FROM public_accounts WHERE id=? FOR UPDATE',[account.id]);
+        const fresh=freshRows[0];
+        const [freshPolicy]=await connection.execute('SELECT require_email_verification FROM membership_configuration WHERE id=1');
+        // A reset can win after the password KDF. Never issue an old-password session.
+        if (!fresh || fresh.password_hash!==account.password_hash || fresh.status!=='active' || !freshPolicy.length || (freshPolicy[0].require_email_verification && !fresh.email_verified_at)) {
+          await connection.rollback();
+          return res.status(401).json({error:'Invalid credentials'});
+        }
+        await connection.execute('INSERT INTO public_auth_tokens (account_id,token_hash,purpose,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))',[fresh.id,hash,'session']);
+        await connection.execute('UPDATE public_accounts SET last_login_at=UTC_TIMESTAMP() WHERE id=?',[fresh.id]);
+        const [roles]=await connection.execute('SELECT role FROM public_account_roles WHERE account_id=?',[fresh.id]);
+        await connection.commit();
+        signedIn=publicView({...fresh,roles:roles.map(row=>row.role)});
+      } catch(error){await connection.rollback();throw error;} finally{connection.release();}
       res.setHeader('Set-Cookie',cookie(token,req.secure,604800));
-      const [roles]=await db.execute('SELECT role FROM public_account_roles WHERE account_id=?',[account.id]);
-      res.json({account:publicView({...account,roles:roles.map(row=>row.role)})});
+      res.json({account:signedIn});
     } catch(err){console.error('Public login error:',err.code||err.message);res.status(503).json({error:'Login temporarily unavailable'});}
+  });
+  registerPasswordReset(router, db, {
+    passwordHash,
+    clearSessionCookie: (req,res) => res.setHeader('Set-Cookie',cookie('',req.secure,0)),
   });
   const current=async(req)=>{
     const token=tokenFrom(req);
@@ -185,6 +206,29 @@ export function createPublicAccountRouter(db, {memberRouter,academyClaimRouter} 
     const [roles]=await db.execute('SELECT role FROM public_account_roles WHERE account_id=?',[rows[0].id]);
     return {...rows[0],roles:roles.map(x=>x.role)};
   };
+  const passwordStore=createStore(db);
+  router.post('/password-change', route(async(req,res)=>{
+    check(req.is('application/json'),400,'Send a JSON request');
+    await passwordStore.rate(req,'public_password_change',10,900);
+    const account=await current(req);
+    check(account && account.roles.some(role=>role==='member'||role==='student'),401,'Sign in with your member or student account');
+    const {currentPassword,password}=req.body||{};
+    check(typeof currentPassword==='string' && currentPassword.length>0 && currentPassword.length<=128 &&
+      typeof password==='string' && password.length>=12 && password.length<=128 && password!==currentPassword,400,'Use a different password of 12 to 128 characters');
+    const snapshot=await passwordStore.one('SELECT password_hash FROM public_accounts WHERE id=?',[account.id]);
+    check(snapshot && await checkPassword(currentPassword,snapshot.password_hash),401,'Current password is incorrect');
+    const nextHash=await passwordHash(password);
+    await passwordStore.transaction(async(c)=>{
+      const fresh=await passwordStore.one("SELECT a.password_hash FROM public_accounts a WHERE a.id=? AND a.status='active' AND EXISTS (SELECT 1 FROM public_account_roles r WHERE r.account_id=a.id AND r.role IN ('member','student')) AND (a.email_verified_at IS NOT NULL OR EXISTS (SELECT 1 FROM membership_configuration m WHERE m.id=1 AND m.require_email_verification=0)) FOR UPDATE",[account.id],c);
+      const session=await passwordStore.one("SELECT id FROM public_auth_tokens WHERE account_id=? AND token_hash=? AND purpose='session' AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP() FOR UPDATE",[account.id,digest(tokenFrom(req))],c);
+      check(fresh && session && fresh.password_hash===snapshot.password_hash,401,'Sign in again and retry');
+      await passwordStore.query('UPDATE public_accounts SET password_hash=? WHERE id=?',[nextHash,account.id],c);
+      await passwordStore.query("UPDATE public_auth_tokens SET consumed_at=UTC_TIMESTAMP() WHERE account_id=? AND purpose IN ('session','reset_password') AND consumed_at IS NULL",[account.id],c);
+      await passwordStore.query("INSERT INTO public_audit_events(actor_account_id,action,subject_type,subject_id,created_at) VALUES (?,'password_change','public_account',?,UTC_TIMESTAMP())",[account.id,String(account.id)],c);
+    });
+    res.setHeader('Set-Cookie',cookie('',req.secure,0));
+    res.json({success:true});
+  }));
   if (memberRouter)
     router.use(
       "/church",

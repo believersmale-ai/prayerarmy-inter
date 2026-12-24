@@ -160,20 +160,19 @@ export function createStaff(store) {
       next();
     }),
   ];
-  const issue = async (req, res, userId, passkeyHash) => {
+  const issue = async (req, res, userId, passkeyHash, verifiedPasswordHash) => {
     const value = randomBytes(32).toString("hex");
     res.setHeader("Cache-Control", "no-store");
     const previous = token(req);
-    if (/^[a-f0-9]{64}$/.test(previous)) await query("DELETE FROM node_admin_sessions WHERE token_hash=?", [hash(previous)]);
-    await query(
-      "INSERT INTO node_admin_sessions(token_hash,user_id,passkey_version,expires_at) VALUES (?,?,?,?)",
-      [
-        hash(value),
-        userId === null ? null : String(userId),
-        passkeyHash ? hash(passkeyHash) : null,
-        utc(new Date(Date.now() + 8 * 3600e3)),
-      ],
-    );
+    await transaction(async(connection)=>{
+      if(userId!==null){
+        const fresh=await one("SELECT password_hash,is_active FROM admin_users WHERE id=? FOR UPDATE",[userId],connection);
+        check(fresh && Number(fresh.is_active)===1 && fresh.password_hash===verifiedPasswordHash,401,"Invalid email or password");
+      }
+      if (/^[a-f0-9]{64}$/.test(previous)) await query("DELETE FROM node_admin_sessions WHERE token_hash=?",[hash(previous)],connection);
+      await query("INSERT INTO node_admin_sessions(token_hash,user_id,passkey_version,expires_at) VALUES (?,?,?,?)",
+        [hash(value),userId===null?null:String(userId),passkeyHash?hash(passkeyHash):null,utc(new Date(Date.now()+8*3600e3))],connection);
+    });
     await query(
       "DELETE FROM node_admin_sessions WHERE expires_at <= UTC_TIMESTAMP()",
     );
@@ -208,7 +207,7 @@ export function createStaff(store) {
       "UPDATE admin_users SET last_login_at=UTC_TIMESTAMP() WHERE id=?",
       [row.id],
     );
-    await issue(req, res, row.id);
+    await issue(req, res, row.id, null, row.password_hash);
     res.json({ success: true, user: me });
   });
   const passkey = route(async (req, res) => {
@@ -237,29 +236,23 @@ export function createStaff(store) {
     );
     res.json({ success: true });
   });
-  const changePassword = route(async (req, res) => {
-    check(req.staff.via === "account", 403, "Sign in with your own account");
-    const password = req.body?.password;
-    check(
-      typeof password === "string" &&
-        password.length >= 10 &&
-        password.length <= 128,
-      422,
-      "Use a password of 10–128 characters",
-    );
-    await transaction(async (connection) => {
-      await query(
-        "UPDATE admin_users SET password_hash=? WHERE id=?",
-        [await hashPassword(password), req.staff.user_id],
-        connection,
-      );
-      await query(
-        "DELETE FROM node_admin_sessions WHERE user_id=? AND token_hash<>?",
-        [req.staff.user_id, hash(token(req))],
-        connection,
-      );
+  const changePassword = route(async (req,res) => {
+    check(req.staff.via === "account",403,"Sign in with your own account");
+    await rate(req,"staff-password-change",10,900);
+    const {currentPassword,password}=req.body||{};
+    check(typeof password==="string" && password.length>=12 && password.length<=128 && password!==currentPassword,422,"Use a different password of 12–128 characters");
+    const snapshot=await one("SELECT password_hash FROM admin_users WHERE id=? AND is_active=1",[req.staff.user_id]);
+    check(snapshot && await verifyPassword(currentPassword,snapshot.password_hash),401,"Current password is incorrect");
+    const nextHash=await hashPassword(password);
+    await transaction(async(connection)=>{
+      const fresh=await one("SELECT password_hash FROM admin_users WHERE id=? AND is_active=1 FOR UPDATE",[req.staff.user_id],connection);
+      const session=await one("SELECT user_id FROM node_admin_sessions WHERE token_hash=? AND user_id=? AND expires_at>UTC_TIMESTAMP() FOR UPDATE",[hash(token(req)),req.staff.user_id],connection);
+      check(fresh && session && fresh.password_hash===snapshot.password_hash,401,"Sign in again and retry");
+      await query("UPDATE admin_users SET password_hash=? WHERE id=?",[nextHash,req.staff.user_id],connection);
+      await query("DELETE FROM node_admin_sessions WHERE user_id=?",[req.staff.user_id],connection);
     });
-    res.json({ id: req.staff.user_id, email: req.staff.email });
+    res.setHeader("Set-Cookie",`admin_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${req.secure?"; Secure":""}`);
+    res.json({id:req.staff.user_id,email:req.staff.email,reauthenticate:true});
   });
   const team = route(async (req, res) => {
     const action = req.body?.action;
