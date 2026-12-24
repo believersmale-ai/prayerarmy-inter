@@ -1,6 +1,7 @@
 import { randomUUID, randomInt, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import nodemailer from "nodemailer";
 import { check, createStore, route, validEmail } from "./node-common.js";
+import { publicMailOrigin } from "./public-mail-origin.js";
 
 const generic = { message: "If an eligible account uses that email address, a reset link will be sent. Check your inbox and spam folder." };
 const invalid = "This reset link is invalid or expired. Request a new one.";
@@ -12,15 +13,34 @@ const keyed = (env, purpose, value) => createHmac("sha256", Buffer.from(env.PAI_
 const mailToken = (env, id) => keyed(env, "prayer-army/public-reset-token/v1",id).digest("base64url");
 const emailKey = (env, value) => keyed(env, "prayer-army/public-reset-email/v1", normalize(value)).digest("hex");
 const smtpPort = env => Number(env.PAI_SMTP_PORT || 587);
+// Share the official-origin policy with verification/admissions. Recovery is
+// stricter: only either official HTTPS host, or an explicit synthetic fixture.
+function passwordResetOrigin(env) {
+  const base=publicMailOrigin(env);
+  const official=base.origin==="https://prayerarmyinternational.com" || base.origin==="https://www.prayerarmyinternational.com";
+  if (!official && !(env.NODE_ENV==="test" && base.hostname.endsWith(".example.test") && !base.port)) {
+    throw Error("Password recovery requires an official HTTPS origin");
+  }
+  return base;
+}
+export function passwordResetLink(token,env=process.env) {
+  if(!tokenPattern.test(token)) throw Error("Invalid reset token");
+  const link=new URL("/reset-password",passwordResetOrigin(env));
+  link.hash="token="+token;
+  return link;
+}
+export async function passwordResetPreflight(store,env=process.env) {
+  if(!passwordResetReady(env)) return {configured:false,migrationReady:false};
+  // Read only deployment metadata; do not touch accounts, queue or SMTP.
+  const row=await store.one("SELECT COUNT(DISTINCT table_name) AS present FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('public_auth_tokens','public_password_reset_outbox','public_password_reset_limits')");
+  return {configured:true,migrationReady:Number(row?.present)===3};
+}
 export function passwordResetReady(env = process.env) {
   if (env.PAI_PUBLIC_ACCOUNTS_ENABLED !== "true" || env.PAI_PASSWORD_RESET_ENABLED !== "true" ||
     env.PAI_PASSWORD_RESET_SMTP_VERIFIED !== "true" || !/^[a-f\d]{64}$/i.test(env.PAI_PASSWORD_RESET_TOKEN_SECRET || "") ||
     !env.PAI_SMTP_HOST || !env.PAI_SMTP_USER || !env.PAI_SMTP_PASS || !validEmail(env.PAI_MAIL_FROM || "") ||
     ![465,587].includes(smtpPort(env))) return false;
-  try {
-    const base = new URL(env.PAI_PUBLIC_BASE_URL);
-    return (base.origin === "https://prayerarmyinternational.com" || base.origin === "https://www.prayerarmyinternational.com" || (env.NODE_ENV === "test" && base.hostname.endsWith(".example.test"))) && base.protocol === "https:" && base.pathname === "/" && !base.search && !base.hash && !base.username && !base.password;
-  } catch { return false; }
+  try { passwordResetOrigin(env); return true; } catch { return false; }
 }
 function requestBoundary(req) {
   check(process.env.NODE_ENV !== "production" || req.secure, 403, "HTTPS is required");
@@ -142,12 +162,11 @@ export async function dispatchPasswordResetMail(store, { env = process.env, tran
     }
     // Build from a canonical configured HTTPS origin only; the raw credential is
     // never part of any path/query that reaches HTTP access logs or Referrers.
-    const link = new URL("/reset-password",env.NODE_ENV === "test" ? env.PAI_PUBLIC_BASE_URL : "https://prayerarmyinternational.com");
-    link.hash = "token=" + token;
+    const link = passwordResetLink(token,env);
     try {
       const info = await mail.sendMail({
         from:env.PAI_MAIL_FROM, to:account.email,
-        messageId:`<public-reset-${r.request_id}@${new URL(env.PAI_PUBLIC_BASE_URL).hostname}>`,
+        messageId:`<public-reset-${r.request_id}@${link.hostname}>`,
         subject:"Reset your Prayer Army International password",
         text:`To change your Prayer Army International password, open this one-time link within 30 minutes:\n\n${link.href}\n\nIf you did not request a password reset, you can ignore this email. Your password will not change unless this link is used.`,
       });

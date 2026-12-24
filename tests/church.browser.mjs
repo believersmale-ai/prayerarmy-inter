@@ -1,3 +1,5 @@
+import { runPasswordResetBrowser } from "./password-reset.browser.mjs";
+import { resetFixtureEnv } from "./password-reset.integration.mjs";
 import { runFinanceBrowser } from "./finance.browser.mjs";
 import { runMemberCheckinBrowser } from "./member-checkin.browser.mjs";
 import { runVolunteerBrowser } from "./volunteers.browser.mjs";
@@ -44,6 +46,7 @@ try {
       ADMIN_PASSKEY: "",
       PAI_DATA_DIR: "",
       PAI_FINANCE_ENABLED: "true",
+      ...resetFixtureEnv,
       PAI_PUBLIC_ACCOUNTS_ENABLED: "true",
       PAI_PUBLIC_REGISTRATION_ENABLED: "false",
     },
@@ -412,6 +415,7 @@ try {
       headers: { Origin: base },
       data: { ...unsafeMember, first_name: "Kofi", last_name: "Owusu" },
     });
+  await runPasswordResetBrowser({browser,base,db,database});
   await runFinanceBrowser({browser,context,base});
   await nav("overview");
   if (process.env.PAI_BROWSER_SCREENSHOT)

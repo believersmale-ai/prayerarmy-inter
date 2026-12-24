@@ -22,7 +22,7 @@ importers:
         version: 3.27.0(@types/node@26.6.6)
       nodemailer:
         specifier: ^10.6.9
-        version: 10.6.10
+        version: 10.6.11
       pdfjs-dist:
         specifier: 6.2.108
         version: 6.2.108
@@ -337,8 +337,8 @@ packages:
     resolution: {integrity: sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.10:
-    resolution: {integrity: sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==}
+  nodemailer@10.6.11:
+    resolution: {integrity: sha512-Y5u2wkYQx/PmCG7UdN35eBSbp6SZV4fk59TRmgSWtqDFgoSZyOJI1tbCeCmyTUQGq/tmlS4Wl2an/reKg/g71Q==}
     engines: {node: '>=20.0.0'}
 
   object-inspect@1.13.4:
@@ -771,7 +771,7 @@ snapshots:
     dependencies:
       content-type: 2.1.0
 
-  nodemailer@10.6.10: {}
+  nodemailer@10.6.11: {}
 
   object-inspect@1.13.4: {}
 

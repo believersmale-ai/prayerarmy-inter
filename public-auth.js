@@ -7,6 +7,7 @@ import { createAcademyStudentRouter } from './academy-student.js';
 import { randomBytes, createHash, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import nodemailer from 'nodemailer';
+import {publicMailOrigin} from './public-mail-origin.js';
 const scrypt = promisify(scryptCb);
 const digest = token => createHash('sha256').update(token).digest();
 const normalize = value => String(value ?? '').trim();
@@ -16,10 +17,12 @@ const passwordHash = async password => {
   const hash = await scrypt(password,salt,64);
   return `scrypt:${salt}:${hash.toString('hex')}`;
 };
-const mailReady = () => Boolean(process.env.PAI_SMTP_HOST && process.env.PAI_SMTP_USER && process.env.PAI_SMTP_PASS && process.env.PAI_MAIL_FROM && process.env.PAI_PUBLIC_BASE_URL);
+const mailReady = () => {
+  try { publicMailOrigin(); } catch { return false; }
+  return Boolean(process.env.PAI_SMTP_HOST && process.env.PAI_SMTP_USER && process.env.PAI_SMTP_PASS && process.env.PAI_MAIL_FROM);
+};
 async function sendVerification(email,token) {
-  const base = new URL(process.env.PAI_PUBLIC_BASE_URL);
-  if (base.protocol !== 'https:') throw Error('Public base URL must use HTTPS');
+  const base = publicMailOrigin();
   const link = new URL('/api/public/verify-email',base);
   link.searchParams.set('token',token);
   const transport = nodemailer.createTransport({

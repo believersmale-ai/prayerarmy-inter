@@ -9,8 +9,8 @@ const grade=(earned,possible,threshold)=>{
 const enabled=(req,res,next)=>process.env.PAI_ACADEMY_EXAMS_ENABLED==='true'?next():res.status(404).json({error:'Assessments are unavailable'});
 export function createAcademyExamRouter(db){
  const router=Router();router.use(enabled);
- const enrolled=async(conn,courseId,accountId)=>{
-  const [rows]=await conn.execute("SELECT 1 FROM academy_enrollments e JOIN academy_courses c ON c.id=e.course_id WHERE e.course_id=? AND e.account_id=? AND e.status IN ('active','completed') AND c.status='published' LIMIT 1",[courseId,accountId]);
+ const enrolled=async(conn,courseId,accountId,lock=false)=>{
+  const [rows]=await conn.execute("SELECT 1 FROM academy_enrollments e JOIN academy_courses c ON c.id=e.course_id WHERE e.course_id=? AND e.account_id=? AND e.status IN ('active','completed') AND c.status='published' LIMIT 1"+(lock?' FOR UPDATE':''),[courseId,accountId]);
   check(rows.length===1,403,'Enrollment required');
  };
  router.get('/courses/:id/assessments',route(async(req,res)=>{
@@ -23,7 +23,7 @@ export function createAcademyExamRouter(db){
   try{
    await conn.beginTransaction();
    const [a]=await conn.execute("SELECT id,course_id,max_attempts,duration_minutes,kind FROM academy_assessments WHERE id=? AND status='active' AND opens_at<=UTC_TIMESTAMP() AND closes_at>UTC_TIMESTAMP() FOR UPDATE",[assessmentId]);
-   check(a.length===1,404,'Assessment is not open');await enrolled(conn,a[0].course_id,accountId);
+   check(a.length===1,404,'Assessment is not open');await enrolled(conn,a[0].course_id,accountId,true);
    const [prior]=await conn.execute("SELECT id,attempt_number,status,deadline_at FROM academy_attempts WHERE assessment_id=? AND account_id=? ORDER BY attempt_number DESC FOR UPDATE",[assessmentId,accountId]);
    const [live]=await conn.execute("SELECT id FROM academy_attempts WHERE assessment_id=? AND account_id=? AND status='in_progress' AND deadline_at>UTC_TIMESTAMP() ORDER BY attempt_number DESC LIMIT 1",[assessmentId,accountId]);
    const current=prior.find(x=>live.some(y=>String(y.id)===String(x.id)));
@@ -42,9 +42,10 @@ export function createAcademyExamRouter(db){
  }));
  router.get('/attempts/:id',route(async(req,res)=>{
   const attemptId=id(req.params.id);
-  const [rows]=await db.execute("SELECT t.id,t.status,t.deadline_at,t.submitted_at,a.title,a.id AS assessment_id FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.id=? AND t.account_id=?",[attemptId,req.publicAccount.id]);
+  const [rows]=await db.execute("SELECT t.id,t.status,t.deadline_at,t.submitted_at,a.title,a.id AS assessment_id,a.course_id FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.id=? AND t.account_id=?",[attemptId,req.publicAccount.id]);
   check(rows.length===1,404,'Attempt not found');
   const attempt=rows[0];
+  await enrolled(db,attempt.course_id,req.publicAccount.id);
   check(attempt.status==='in_progress',409,'Attempt already submitted');
   const [live]=await db.execute("SELECT 1 FROM academy_attempts WHERE id=? AND deadline_at>UTC_TIMESTAMP()",[attemptId]);check(live.length===1,409,'Time expired');
   const [questions]=await db.execute("SELECT id,question_text,question_type,points,position FROM academy_questions WHERE assessment_id=? ORDER BY position,id",[attempt.assessment_id]);
@@ -57,9 +58,10 @@ export function createAcademyExamRouter(db){
   const conn=await db.getConnection();
   try{
    await conn.beginTransaction();
-   const [rows]=await conn.execute("SELECT t.*,a.result_policy,a.passing_percent FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.id=? AND t.account_id=? FOR UPDATE",[attemptId,req.publicAccount.id]);
+   const [rows]=await conn.execute("SELECT t.*,a.result_policy,a.passing_percent,a.course_id FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.id=? AND t.account_id=? FOR UPDATE",[attemptId,req.publicAccount.id]);
    check(rows.length===1,404,'Attempt not found');
    const attempt=rows[0];
+   await enrolled(conn,attempt.course_id,req.publicAccount.id,true);
    if(attempt.status==='graded'){
     await conn.commit();
     const earned=Number(attempt.earned_points),possible=Number(attempt.possible_points);

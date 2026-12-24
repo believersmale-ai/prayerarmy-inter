@@ -3,7 +3,7 @@ import { createHash, randomBytes, scryptSync } from "node:crypto";
 import mysql from "mysql2/promise";
 import nodemailer from "nodemailer";
 import { createStore } from "../node-common.js";
-import { dispatchPasswordResetMail } from "../public-password-reset.js";
+import { dispatchPasswordResetMail, passwordResetPreflight } from "../public-password-reset.js";
 import { smtpFixture } from "./smtp-fixture.mjs";
 
 export const resetFixtureEnv = {
@@ -26,6 +26,7 @@ export async function runPasswordResetIntegration({ call, church, db, database, 
     host:"127.0.0.1",port:smtp.port,secure:false,ignoreTLS:true,
     auth:{user:resetFixtureEnv.PAI_SMTP_USER,pass:resetFixtureEnv.PAI_SMTP_PASS},
   });
+  assert.deepEqual(await passwordResetPreflight(createStore(pool),resetFixtureEnv),{configured:true,migrationReady:true});
   const worker = (env=resetFixtureEnv) => dispatchPasswordResetMail(createStore(pool),{env,transport});
   const old = "old-staging-account-password", changed = "updated-staging-account-password";
   const fixture = async (name, role, verify=true, status="active") => {
