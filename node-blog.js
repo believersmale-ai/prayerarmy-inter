@@ -249,7 +249,7 @@ export const blogResults = posts.map(({ url, title, description, author }) => ({
 export const blogArticlePaths = new Set(posts.map(post => post.url));
 
 const listing = {
-  url: "/blog",
+  url: "/blog/",
   title: "Blog",
   description: "Read reflections on prayer, faith and Christian living from Prayer Army International.",
   image: posts[0].image,
@@ -297,7 +297,7 @@ function interactiveBody(page) {
     <p id="discussion-status" role="status">Loading reader reflections…</p>
     <noscript>Enable JavaScript to view and submit reader comments.</noscript>
     <div class="discussion-heading"><h3>Reader reflections</h3></div><div id="blog-comments"></div>
-    <p><a href="${origin}/blog">Explore more articles</a></p>
+    <p><a href="${origin}/blog/">Explore more articles</a></p>
   </section>`;
 }
 function render(page) {
@@ -353,7 +353,7 @@ function render(page) {
       </a>
       <nav aria-label="Blog navigation">
         <a href="/#sermons">Sermons</a><a href="/#connect">Connect</a>
-        ${full ? '<a class="document-home" href="/blog">All posts</a>' : '<a class="document-home" href="/">Home</a>'}
+        ${full ? '<a class="document-home" href="/blog/">All posts</a>' : '<a class="document-home" href="/">Home</a>'}
       </nav>
     </div>
   </header>

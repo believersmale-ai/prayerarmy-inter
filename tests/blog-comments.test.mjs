@@ -15,7 +15,7 @@ test('every article exposes its own discussion and keeps public listing free of 
     assert.match(html, /id="section-1"/);
     assert.match(html, /href="#section-1"/);
   }
-  assert.doesNotMatch(blogPages.get('/blog'), /id="comment-form"/);
+  assert.doesNotMatch(blogPages.get('/blog/'), /id="comment-form"/);
 });
 
 test('article comments require a form token, remain private until staff moderates, and are scoped to the article', async (t) => {

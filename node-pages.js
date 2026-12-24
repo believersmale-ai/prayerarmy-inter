@@ -60,6 +60,12 @@ export function registerPages(
   app,
   { content, store, root, uploadsDir, getFallbackSettings },
 ) {
+  // Hostinger serves the directory-backed blog at /blog/. Preserve old links.
+  app.get("/blog", (req, res, next) => {
+    if (req.path !== "/blog") return next();
+    const query = req.originalUrl.slice(req.path.length);
+    res.redirect(301, "/blog/" + query);
+  });
   for (const [path, html] of blogPages) {
     app.get(path, (_req, res) => res.type("html").send(html));
   }

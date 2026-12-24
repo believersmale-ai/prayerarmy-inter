@@ -5,7 +5,7 @@ test('footer links are unique, complete and have distinct ministry and developer
  const html = await readFile(new URL('../index.html',import.meta.url),'utf8');
  const footer=html.match(/<footer id="footer"[\s\S]*?<\/footer>/)[0];
  const links=[...footer.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(m=>m[1]);
- for(const href of ['#top','#about','#sermons','#events','#gallery','/blog','/academy','#live','#contact','#give','/member','/privacy','/terms'])
+ for(const href of ['#top','#about','#sermons','#events','#gallery','/blog/','/academy','#live','#contact','#give','/member','/privacy','/terms'])
    assert.equal(links.filter(link=>link===href).length,1,href);
  assert.match(footer,/aria-label="Prayer Army International"/);
  assert.match(footer,/bmle-tech-invoice-logo.jpg/);
