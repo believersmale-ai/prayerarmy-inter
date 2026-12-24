@@ -44,7 +44,7 @@ test('programme admissions snapshot and enroll all courses through a one-time in
  let list=(await call('/staff/applications',200,{owner:true})).applications;
  assert.equal(list.length,1);assert.equal(list[0].course_title,'Programme: Leadership');
  await call('/staff/applications/'+list[0].id+'/decision',200,{owner:true,body:{decision:'admit'}});
- const token=invites.get(email).searchParams.get('token');
+ const token=new URLSearchParams(invites.get(email).hash.slice(1)).get('token');
  await db.execute("UPDATE academy_courses SET status='archived' WHERE id=2");
  await call('/admissions/activate',409,{body:{token,password:pass}});
  const [[{enrollments}]]=await db.execute('SELECT COUNT(*) AS enrollments FROM academy_enrollments');assert.equal(Number(enrollments),0);
@@ -57,7 +57,7 @@ test('programme admissions snapshot and enroll all courses through a one-time in
  await call('/admissions/apply',202,{body:{...application,program_id:undefined,course_id:'1'}});
  list=(await call('/staff/applications',200,{owner:true})).applications;
  await call('/staff/applications/'+list.find(a=>a.course_title==='First').id+'/decision',200,{owner:true,body:{decision:'admit'}});
- const next=invites.get(email).searchParams.get('token');
+ const next=new URLSearchParams(invites.get(email).hash.slice(1)).get('token');
  await call('/api/public/academy/admissions/claim',401,{body:{token:next}});
  const login=await call('/api/public/login',200,{body:{email,password:pass},full:true});
  assert.ok(login.cookie);
