@@ -488,6 +488,7 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
     password: "changed-role-password",
   });
   assert.equal(r.status, 200);
+  roleCookies.editor = r.headers.get("set-cookie").split(";")[0];
 
   // Media uploads are checked by content and remain protected by role permissions.
   const upload = async (blob, filename, asCookie = cookie) => {
