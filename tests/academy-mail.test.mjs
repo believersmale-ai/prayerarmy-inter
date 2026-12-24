@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {academyMailLink,sendAcademyMail} from '../academy-mail.js';
 
-const env={PAI_SMTP_HOST:'local.test',PAI_SMTP_USER:'fixture',PAI_SMTP_PASS:'fixture-only',
+const env={NODE_ENV:'test',PAI_SMTP_HOST:'local.test',PAI_SMTP_USER:'fixture',PAI_SMTP_PASS:'fixture-only',
   PAI_MAIL_FROM:'Prayer Army International <sender@example.test>',
   PAI_ACADEMY_REPLY_TO:'academy@example.test',
   PAI_PUBLIC_BASE_URL:'https://example.test'};
