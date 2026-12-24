@@ -39,6 +39,7 @@
     $("#member-content").setAttribute("aria-busy", "false");
     $("#member-login").hidden = false;
     $("#member-logout").hidden = true;
+    $("#member-change-password").hidden = true;
     $("#member-refresh").hidden = true;
     message(text);
   };
@@ -75,6 +76,7 @@
       if (token !== request) return;
       $("#member-login").hidden = true;
       $("#member-logout").hidden = false;
+      $("#member-change-password").hidden = false;
       $("#member-refresh").hidden = false;
       account = true;
       message("");

@@ -468,12 +468,16 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
   assert.equal(r.status, 200);
   r = await get("/api/media", { headers: { Cookie: roleCookies.media } });
   assert.equal(r.status, 401, "Disabled staff session is revoked");
+  r = await send("/api/auth/v1/user",{currentPassword:"wrong-password",password:"changed-role-password"},{method:"PUT",headers:{Cookie:roleCookies.editor}});
+  assert.equal(r.status,401);
   r = await send(
     "/api/auth/v1/user",
-    { password: "changed-role-password" },
+    { currentPassword: "role-test-password", password: "changed-role-password" },
     { method: "PUT", headers: { Cookie: roleCookies.editor } },
   );
   assert.equal(r.status, 200);
+  assert.match(r.headers.get("set-cookie")||"",/Max-Age=0/);
+  assert.equal((await get("/api/media",{headers:{Cookie:roleCookies.editor}})).status,401);
   r = await send("/api/admin/login", {
     email: "editor@example.test",
     password: "role-test-password",

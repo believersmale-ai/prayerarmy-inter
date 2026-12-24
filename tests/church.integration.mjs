@@ -1,3 +1,4 @@
+import { resetFixtureEnv, runPasswordResetIntegration } from "./password-reset.integration.mjs";
 import { runMediaBroadcastIntegration } from "./media-broadcast.integration.mjs";
 import { runGateDisplayIntegration } from "./gate-display.integration.mjs";
 import { runGateEnrollmentIntegration } from "./gate-enrollment.integration.mjs";
@@ -46,10 +47,10 @@ async function start() {
       ADMIN_FORCE_RESET: "",
       ADMIN_PASSKEY: "",
       PAI_DATA_DIR: "",
+      ...resetFixtureEnv,
       PAI_PUBLIC_ACCOUNTS_ENABLED: "true",
       PAI_CHURCH_GATE_ENABLED: "true",
       PAI_PUBLIC_REGISTRATION_ENABLED: "false",
-      PAI_SMTP_HOST: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -768,6 +769,7 @@ try {
     (a) => a.action === "group.updated",
   );
   assert.equal(ga.record_name, "Welcome team");
+  await runPasswordResetIntegration({call,church,db,database,dbConfig:config});
   await runGateCheckinIntegration({ church, call, db, roles });
   await runManagedGateIntegration({ church, call, db, roles });
   await runGateEnrollmentIntegration({ church, call, db, roles });

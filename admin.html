@@ -2609,8 +2609,10 @@
               <p id="account-summary" style="font-size:13.5px;margin:0 0 14px;"></p>
               <div id="account-password-box" hidden>
                 <div class="form-group">
-                  <label for="my-new-password">Change my password</label>
-                  <input type="password" id="my-new-password" minlength="10" autocomplete="new-password" placeholder="At least 10 characters">
+                  <label for="my-current-password">Current password</label>
+                  <input type="password" id="my-current-password" autocomplete="current-password" maxlength="128" required>
+                  <label for="my-new-password">New password</label>
+                  <input type="password" id="my-new-password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters">
                 </div>
                 <button type="button" class="btn-mini" id="btn-change-my-password">Update password</button>
               </div>
