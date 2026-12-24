@@ -4,8 +4,8 @@ import {check,route} from './node-common.js';
 const id=v=>{const s=String(v??'');check(/^[1-9][0-9]{0,18}$/.test(s),400,'Invalid identifier');return s};
 export function createAcademyCertificateRouter(db){
  const router=Router();
- router.use((req,res,next)=>process.env.PAI_ACADEMY_CERTIFICATES_ENABLED==='true'?next():res.status(404).json({error:'Certificates unavailable'}));
- router.post('/courses/:id/complete',route(async(req,res)=>{
+ const enabled=(req,res,next)=>process.env.PAI_ACADEMY_CERTIFICATES_ENABLED==='true'?next():res.status(404).json({error:'Certificates unavailable'});
+ router.post('/courses/:id/complete',enabled,route(async(req,res)=>{
   const courseId=id(req.params.id),accountId=req.publicAccount.id;
   const conn=await db.getConnection();
   try{
@@ -31,7 +31,7 @@ export function createAcademyCertificateRouter(db){
    res.json({completed:true,certificate:certificates[0].revoked_at?null:{verification_token:certificates[0].verification_token,issued_at:certificates[0].issued_at}});
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
  }));
- router.get('/my-certificates',route(async(req,res)=>{
+ router.get('/my-certificates',enabled,route(async(req,res)=>{
   const [rows]=await db.execute("SELECT c.title,c.slug,cert.verification_token,cert.issued_at FROM academy_certificates cert JOIN academy_enrollments e ON e.id=cert.enrollment_id JOIN academy_courses c ON c.id=e.course_id WHERE e.account_id=? AND e.status='completed' AND cert.revoked_at IS NULL ORDER BY cert.issued_at DESC",[req.publicAccount.id]);
   res.json({certificates:rows});
  }));
