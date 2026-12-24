@@ -78,6 +78,7 @@ INSERT INTO site_content_testimonies(id,name,testimony,is_approved,show_name) VA
         PAI_SMTP_USER: "local-test",
         PAI_SMTP_PASS: "local-test",
         PAI_MAIL_FROM: "website@example.test",
+        NODE_ENV: "test",
         PAI_PUBLIC_BASE_URL: base.replace("http:", "https:"),
         ...overrides,
       },

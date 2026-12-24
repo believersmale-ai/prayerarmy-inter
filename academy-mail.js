@@ -1,12 +1,10 @@
 import nodemailer from 'nodemailer';
+import {publicMailOrigin} from './public-mail-origin.js';
 
 const mailbox = /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/;
 
 export function academyMailLink(path, properties, env = process.env) {
-  const base = new URL(env.PAI_PUBLIC_BASE_URL || '');
-  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || base.pathname !== '/') {
-    throw Error('Academy email requires an HTTPS website origin');
-  }
+  const base = publicMailOrigin(env);
   const link = new URL(path, base);
   if (link.origin !== base.origin) throw Error('Invalid Academy email path');
   if (properties) link.hash = new URLSearchParams(properties).toString();

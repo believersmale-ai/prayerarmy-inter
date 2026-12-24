@@ -14,7 +14,7 @@ test('programme admissions snapshot and enroll all courses through a one-time in
  const db=mysql.createPool({...options,database:name});
  t.after(async()=>{await db.end();await root.query('DROP DATABASE `'+name+'`');await root.end()});
  for(const file of ['001_public_identity.sql','002_membership_configuration.sql','006_academy_foundation.sql','010_academy_admissions.sql','011_academy_program_resources.sql','025_academy_program_admissions.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
- const env={PAI_ACADEMY_ADMISSIONS_ENABLED:'true',PAI_ACADEMY_PROGRAMS_ENABLED:'true',PAI_ACADEMY_PROGRAM_ADMISSIONS_ENABLED:'true',PAI_PUBLIC_ACCOUNTS_ENABLED:'true',PAI_PUBLIC_BASE_URL:'https://sample.example.test'};
+ const env={NODE_ENV:'test',PAI_ACADEMY_ADMISSIONS_ENABLED:'true',PAI_ACADEMY_PROGRAMS_ENABLED:'true',PAI_ACADEMY_PROGRAM_ADMISSIONS_ENABLED:'true',PAI_PUBLIC_ACCOUNTS_ENABLED:'true',PAI_PUBLIC_BASE_URL:'https://sample.example.test'};
  for(const [key,value] of Object.entries(env)){const before=process.env[key];process.env[key]=value;t.after(()=>{if(before===undefined)delete process.env[key];else process.env[key]=before})}
  await db.execute("INSERT INTO academy_courses(title,slug,status) VALUES ('First','first','published'),('Second','second','published'),('Later','later','draft')");
  await db.execute("INSERT INTO academy_programs(title,status) VALUES ('Leadership','published'),('Incomplete','published'),('Not published','draft')");
