@@ -7,6 +7,7 @@ import mysql from 'mysql2/promise';
 import {parseAssessmentCsv} from '../academy-question-csv.js';
 import {createAcademyStaffRouter} from '../academy-staff.js';
 import {createAcademyExamRouter} from '../academy-exams.js';
+import {createAcademyCertificateRouter} from '../academy-certificates.js';
 
 const header='question_text,question_type,points,option_a,option_b,option_c,correct_options';
 const quiz=header+'\n"Who spoke, then listened?",single_choice,1,Apostle,Disciple,Teacher,A\nChoose both,multiple_choice,2,First,Second,Third,A|C';
@@ -26,17 +27,18 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  t.after(async()=>{await init.query('DROP DATABASE `'+name+'`');await init.end()});
  const db=mysql.createPool({...source,database:name,multipleStatements:true});
  t.after(()=>db.end());
- for(const file of ['001_public_identity.sql','006_academy_foundation.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
- const envKeys=['PAI_ACADEMY_STAFF_ENABLED','PAI_ACADEMY_EXAMS_ENABLED','PAI_ACADEMY_PUBLISH_ENABLED'];
+ for(const file of ['001_public_identity.sql','006_academy_foundation.sql','007_academy_lesson_progress.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ const envKeys=['PAI_ACADEMY_STAFF_ENABLED','PAI_ACADEMY_EXAMS_ENABLED','PAI_ACADEMY_PUBLISH_ENABLED','PAI_ACADEMY_CERTIFICATES_ENABLED'];
  const initial=Object.fromEntries(envKeys.map(k=>[k,process.env[k]]));
  for(const k of envKeys)process.env[k]='true';
+ process.env.PAI_ACADEMY_CERTIFICATES_ENABLED='false';
  t.after(()=>{for(const k of envKeys)if(initial[k]===undefined)delete process.env[k];else process.env[k]=initial[k]});
  const app=express();app.use(express.json());
  app.use('/staff',createAcademyStaffRouter({db,staff:{authorize(req,res,next){
   const role=req.get('x-test-staff');if(!role)return res.sendStatus(401);
   req.staff={permissions:role==='owner'||role==='shared'?['security']:['church'],via:role==='shared'?'passkey':'account',user_id:role==='shared'?null:'10'};next();
  }}}));
- app.use('/student',(req,res,next)=>{const id=req.get('x-test-student');if(!id)return res.sendStatus(401);req.publicAccount={id};next()},createAcademyExamRouter(db));
+ app.use('/student',(req,res,next)=>{const id=req.get('x-test-student');if(!id)return res.sendStatus(401);req.publicAccount={id};next()},createAcademyCertificateRouter(db),createAcademyExamRouter(db));
  const http=await new Promise((resolve,reject)=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));s.on('error',reject)});
  t.after(()=>new Promise(resolve=>http.close(resolve)));
  const base='http://127.0.0.1:'+http.address().port;
@@ -79,10 +81,27 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  assert.equal(questions.length,2);assert.ok(questions.every(q=>q.options.every(o=>Object.keys(o).sort().join(',')==='id,text')));
  await call(attempt,404,{student:other});
  const answers={[questions[0].id]:[questions[0].options[0].id],[questions[1].id]:[questions[1].options[0].id,questions[1].options[2].id]};
+ await db.execute("UPDATE academy_enrollments SET status='withdrawn' WHERE course_id=? AND account_id=?",[course,enrolled]);
+ await call(attempt,403,{student:enrolled});
+ await call(attempt+'/submit',403,{student:enrolled,body:{answers}});
+ await db.execute("UPDATE academy_enrollments SET status='active' WHERE course_id=? AND account_id=?",[course,enrolled]);
  const result=await call(attempt+'/submit',200,{student:enrolled,body:{answers}});
  assert.equal(result.earned_points,3);assert.equal(result.passed,true);
  assert.deepEqual(await call(attempt+'/submit',200,{student:enrolled,body:{answers}}),result);
  const history=await call('/student/my-attempts',200,{student:enrolled});
  assert.equal(history.attempts[0].percentage,100);assert.equal(history.attempts[0].passed,true);
  assert.equal((await call('/student/my-attempts',200,{student:other})).attempts.length,0);
+ await call('/student/my-certificates',404,{student:enrolled});
+ process.env.PAI_ACADEMY_CERTIFICATES_ENABLED='true';
+ const complete='/student/courses/'+course+'/complete';
+ await call(complete,409,{student:enrolled,body:{}});
+ await call(complete,403,{student:other,body:{}});
+ await db.execute("INSERT INTO academy_lesson_progress(enrollment_id,lesson_id,completed_at) SELECT e.id,l.id,UTC_TIMESTAMP() FROM academy_enrollments e JOIN academy_lessons l ON l.course_id=e.course_id WHERE e.course_id=? AND e.account_id=?",[course,enrolled]);
+ const issued=await call(complete,200,{student:enrolled,body:{}});
+ assert.match(issued.certificate.verification_token,/^[a-f0-9]{64}$/);
+ const replay=await call(complete,200,{student:enrolled,body:{}});
+ assert.equal(replay.certificate.verification_token,issued.certificate.verification_token);
+ assert.equal((await call('/student/my-certificates',200,{student:other})).certificates.length,0);
+ assert.equal((await call('/student/my-certificates',200,{student:enrolled})).certificates.length,1);
+
 });
