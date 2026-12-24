@@ -1,15 +1,13 @@
 import {Router} from 'express';
 import {randomBytes,createHash,scrypt as scryptCb} from 'node:crypto';
 import {promisify} from 'node:util';
-import nodemailer from 'nodemailer';
+import {academyMailLink,sendAcademyMail} from './academy-mail.js';
 import {sameOrigin} from './node-auth.js';
 import {check,route} from './node-common.js';
 const scrypt=promisify(scryptCb),hash=t=>createHash('sha256').update(t).digest('hex');
 const id=v=>/^[1-9][0-9]{0,18}$/.test(String(v||''))?String(v):null;
 const enabled=()=>process.env.PAI_ACADEMY_ADMISSIONS_ENABLED==='true';
 const programEnabled=()=>process.env.PAI_ACADEMY_PROGRAMS_ENABLED==='true'&&process.env.PAI_ACADEMY_PROGRAM_ADMISSIONS_ENABLED==='true';
-const base=()=>{const u=new URL(process.env.PAI_PUBLIC_BASE_URL||'');if(u.protocol!=='https:')throw Error('HTTPS base URL required');return u};
-const mail=async(to,subject,body)=>{if(!process.env.PAI_SMTP_HOST||!process.env.PAI_SMTP_USER||!process.env.PAI_SMTP_PASS||!process.env.PAI_MAIL_FROM)throw Error('Admissions email is not configured');const port=Number(process.env.PAI_SMTP_PORT||587);const transport=nodemailer.createTransport({host:process.env.PAI_SMTP_HOST,port,secure:port===465,requireTLS:port!==465,connectionTimeout:5000,socketTimeout:10000,auth:{user:process.env.PAI_SMTP_USER,pass:process.env.PAI_SMTP_PASS}});await transport.sendMail({from:process.env.PAI_MAIL_FROM,to,subject,text:body})};
 async function inTransaction(db,run){
  const conn=await db.getConnection();
  try{await conn.beginTransaction();const result=await run(conn);await conn.commit();return result}
@@ -38,7 +36,7 @@ async function enrollmentClaim(conn,application,accountId,courses){
  await conn.execute('UPDATE academy_applications SET account_id=? WHERE id=?',[accountId,application.application_id]);
  await conn.execute('UPDATE academy_admission_invites SET used_at=UTC_TIMESTAMP() WHERE id=?',[application.invite_id]);
 }
-export function createAcademyAdmissionsRouter({db,staff,sendAdmission=mail}){
+export function createAcademyAdmissionsRouter({db,staff,sendAdmission=sendAcademyMail}){
  const publicRouter=Router(),adminRouter=Router(),claimRouter=Router();
  for(const router of [publicRouter,adminRouter,claimRouter])router.use((req,res,next)=>{res.set('Cache-Control','no-store');return enabled()?next():res.status(404).json({error:'Admissions unavailable'})});
  publicRouter.use((req,res,next)=>['GET','HEAD','OPTIONS'].includes(req.method)?next():sameOrigin(req,res,next));
@@ -126,15 +124,15 @@ export function createAcademyAdmissionsRouter({db,staff,sendAdmission=mail}){
    if(decision==='reject'){const [changed]=await db.execute("UPDATE academy_applications SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=? AND status='pending'",[String(req.staff.user_id),applicationId]);if(!changed.affectedRows)return res.status(409).json({error:'Already reviewed'});return res.json({status:'rejected'})}
    const [accounts]=await db.execute("SELECT u.id,u.status,u.email_verified_at,EXISTS(SELECT 1 FROM public_account_roles r WHERE r.account_id=u.id AND r.role IN ('member','student')) AS eligible FROM public_accounts u WHERE u.email=? LIMIT 1",[a.email]);
    if(accounts.length&&(!accounts[0].email_verified_at||accounts[0].status!=='active'||!Number(accounts[0].eligible)))return res.status(409).json({error:'An existing account needs verification or staff review. Its login and roles were not changed.'});
-   base();const token=randomBytes(32).toString('hex'),link=new URL('/academy/activate',base());link.searchParams.set('token',token);if(accounts.length)link.searchParams.set('mode','existing');
+   const token=randomBytes(32).toString('hex'),link=academyMailLink('/academy/activate',{token,...(accounts.length?{mode:'existing'}:{})});
    const connection=await db.getConnection();try{await connection.beginTransaction();const [changed]=await connection.execute("UPDATE academy_applications SET status='admitted',reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE id=? AND status='pending'",[String(req.staff.user_id),applicationId]);if(!changed.affectedRows){await connection.rollback();return res.status(409).json({error:'Already reviewed'})}
     await snapshotCourses(connection,a);
     await connection.execute("INSERT INTO academy_admission_invites(application_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 72 HOUR))",[applicationId,hash(token)]);
     const next=accounts.length?'Sign in with your existing Academy or member account and accept your place':'Set your own secure password and activate your student account';
-    await sendAdmission(a.email,'Prayer Army Academy — Admission offer',`Congratulations ${a.full_name}. You have been admitted to ${a.course_title}.\n\n${next} within 72 hours:\n${link.href}\n\nNever share this link. If you did not apply, contact the Academy administrator.`);
+    await sendAdmission(a.email,'Prayer Army Academy — Admission offer',`Congratulations ${a.full_name}. You have been admitted to ${a.course_title}.\n\n${next} within 72 hours:\n${link.href}\n\nPrayer Army International Academy will never ask you to email your password. Do not forward this link. If you did not apply, ignore this email.`);
     await connection.commit();res.json({status:'admitted',message:'Admission email sent with instructions for the applicant.'});
    }catch(err){await connection.rollback();throw err}finally{connection.release()}
-  }catch(err){if(err.status&&err.status<500)return res.status(err.status).json({error:err.message});console.error('Admissions decision:',err.code||err.message);res.status(503).json({error:'Could not complete admission and email delivery'})}
+  }catch(err){if(err.status&&err.status<500)return res.status(err.status).json({error:err.message});console.error('Academy admission email or decision failed:',{code:/^[A-Z0-9_]+$/.test(err.code||'')?err.code:'UNAVAILABLE'});res.status(503).json({error:'Could not complete admission and email delivery'})}
  });
  return {publicRouter,adminRouter,claimRouter};
 }
