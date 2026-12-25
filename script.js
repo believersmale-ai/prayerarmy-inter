@@ -285,16 +285,20 @@ const showToast = (msg, isSuccess = true) => {
 // Header & mobile nav
 const header = $('.site-header'), nav = $('.nav'), toggle = $('.menu-toggle'), navBackdrop = $('#nav-backdrop');
 const compactNav = matchMedia('(max-width: 1279px)');
-const watchMenu = $('#nav-watch');
-const closeWatchMenu = (restoreFocus = false) => {
-  if (!watchMenu?.open) return;
-  watchMenu.open = false;
-  if (restoreFocus) watchMenu.querySelector('summary')?.focus();
+const watchMenu = $('#nav-watch'), moreMenu = $('#nav-more');
+const headerMenus = [watchMenu, moreMenu].filter(Boolean);
+const closeHeaderMenu = (menu, restoreFocus = false) => {
+  if (!menu?.open) return;
+  menu.open = false;
+  if (restoreFocus) menu.querySelector('summary')?.focus();
 };
+headerMenus.forEach(menu => menu.addEventListener('toggle', () => {
+  if (menu.open) headerMenus.filter(other => other !== menu).forEach(other => closeHeaderMenu(other));
+}));
 const setMenu = (open, { restoreFocus = false } = {}) => {
   const o = Boolean(open && compactNav.matches);
   nav?.classList.toggle('open', o);
-  if (!o) closeWatchMenu();
+  if (!o) headerMenus.forEach(menu => closeHeaderMenu(menu));
   navBackdrop?.classList.toggle('open', o);
   document.body.classList.toggle('nav-open', o);
   if (toggle) {
@@ -313,13 +317,14 @@ navBackdrop?.addEventListener('click', () => setMenu(false, { restoreFocus: true
 nav?.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (watchMenu?.open && watchMenu.contains(document.activeElement)) {
+  const openMenu = headerMenus.find(menu => menu.open && menu.contains(document.activeElement));
+  if (openMenu) {
     e.preventDefault();
-    closeWatchMenu(true);
+    closeHeaderMenu(openMenu, true);
   } else if (nav?.classList.contains('open')) setMenu(false, { restoreFocus: true });
 });
 document.addEventListener('click', e => {
-  if (watchMenu?.open && !watchMenu.contains(e.target)) closeWatchMenu();
+  headerMenus.filter(menu => menu.open && !menu.contains(e.target)).forEach(menu => closeHeaderMenu(menu));
 });
 header?.addEventListener('focusout', e => {
   if (nav?.classList.contains('open') && e.relatedTarget && !header.contains(e.relatedTarget)) setMenu(false);
@@ -1286,7 +1291,7 @@ const applyLayout = (s) => {
 
   const els = new Map();
   BUILTIN_SECTIONS.forEach((id) => { const el = document.getElementById(id); if (el && el.parentElement === main) els.set(id, el); });
-  customList.forEach((c) => { const id = cleanSectionId(c && c.id); if (id && !els.has(id)) els.set(id, buildCustomSection(c, id)); });
+  customList.forEach((c) => { const id = cleanSectionId(c && c.id); if (id && !els.has(id) && !homeGateway?.querySelector(`[id="${id}"]`) && id !== homeGateway?.id) els.set(id, buildCustomSection(c, id)); });
 
   const order = [], seen = new Set();
   savedItems.forEach((it) => { const id = cleanSectionId(it && it.id); if (els.has(id) && !seen.has(id)) { seen.add(id); order.push({ id, visible: it.visible !== false, published: it.published !== false }); } });
@@ -1322,7 +1327,7 @@ const applyLayout = (s) => {
     a.classList.toggle('pai-off', off);
     const li = a.closest('li'); if (li) li.classList.toggle('pai-off', off);
   });
-  if (watchMenu) watchMenu.hidden = !watchMenu.querySelector('a:not(.pai-off)');
+  headerMenus.forEach(menu => { menu.hidden = !menu.querySelector('a:not(.pai-off)'); });
   const nav = $('#primary-nav');
   if (nav) {
     const giveLink = $('.nav-give', nav);
@@ -1351,6 +1356,167 @@ const showPreviewBar = () => {
   bar.append(msg, close);
   document.body.prepend(bar);
 };
+
+/* Editorial directory. Keep the original sections and their CMS/SEO hooks
+ * intact; only add a presentation class after settings and anchors are ready.
+ * The full page is still readable if JS is disabled or this controller fails.
+ */
+const homeGateway = $('#homepage-gateway');
+const homeFullControl = $('#home-expand-all');
+let homeReady = false, homeShowAll = false, homeSettings = null;
+const homeAvailable = (el) => Boolean(el && !el.closest('[hidden], .pai-off'));
+const homeSection = target => {
+  const section = target?.closest('#main > section');
+  return section && BUILTIN_SECTIONS.includes(section.id) && section.id !== 'hero-section' ? section : null;
+};
+const homeHashTarget = hash => {
+  if (!hash || hash[0] !== '#' || hash.length < 2) return null;
+  try { return document.getElementById(decodeURIComponent(hash.slice(1))); } catch { return null; }
+};
+const homeRefillControl = () => {
+  if (!homeFullControl) return;
+  homeFullControl.setAttribute('aria-expanded', String(homeShowAll));
+  homeFullControl.textContent = homeShowAll ? 'Return to compact overview ↑' : 'View all ministry information ↓';
+};
+const homeRefreshMotion = () => {
+  refreshScrollEntrances();
+  refreshScrollTargets();
+};
+const homeReveal = (target, additional = []) => {
+  if (!homeReady || !homeAvailable(target)) return false;
+  const sections = [homeSection(target), ...additional.map(id => homeSection(document.getElementById(id)))].filter(Boolean);
+  let changed = false;
+  for (const section of sections) {
+    if (!homeAvailable(section)) continue;
+    if (section.classList.contains('home-editorial-collapsed')) {
+      section.classList.remove('home-editorial-collapsed');
+      changed = true;
+    }
+  }
+  if (changed) homeRefreshMotion();
+  return changed;
+};
+const homeNavigateHash = ({ scroll = false } = {}) => {
+  const target = homeHashTarget(location.hash);
+  if (!homeAvailable(target)) return;
+  const changed = homeReveal(target);
+  if (scroll && (changed || homeSection(target))) requestAnimationFrame(() => {
+    if (homeAvailable(target) && location.hash && homeHashTarget(location.hash) === target)
+      target.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
+};
+// This label is a read-only view of the same public scheduling rules as the
+// calendar. Work in UTC (Africa/Accra is GMT), never guess a start or end time,
+// and never use private, unpublished or missing-time activities.
+const homeNextWeekly = (settings, now = new Date()) => {
+  let best = null;
+  for (const activity of publicWeekly(settings)) {
+    const onset = parseCalendarDate(activity.startsOn);
+    const first = Math.max(calendarDay(now), onset ? calendarDay(onset) : calendarDay(now));
+    const occurrences = weeklyOccurrences([activity], first, first + 8 * 864e5);
+    for (const occurrence of occurrences) {
+      if (occurrence.start < now || (best && occurrence.start >= best.start)) continue;
+      best = { ...occurrence, activity };
+    }
+  }
+  return best;
+};
+const homeRenderWeekly = () => {
+  if (!homeSettings || !homeGateway) return;
+  const title = $('#home-service-title'), when = $('#home-service-when'), directions = $('#home-directions');
+  const service = homeNextWeekly(homeSettings);
+  if (service && homeAvailable($('#events'))) {
+    const clock = document.createElement('span');
+    clock.textContent = calendarTime.format(service.start).toUpperCase();
+    title.replaceChildren(document.createTextNode(service.title), clock);
+    const date = calendarFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(service.start);
+    when.textContent = [date, 'Ghana time (GMT)', service.activity.location].filter(Boolean).join(' · ');
+  } else {
+    title.textContent = homeAvailable($('#events')) ? 'Weekly services' : 'Plan your first visit';
+    when.textContent = homeAvailable($('#events')) ? 'View the church calendar for Ghana-time service details.' : 'Contact the church for service information.';
+  }
+  const canMap = homeAvailable($('#visit-map')) && (!service || isHqWeekly(service.activity));
+  directions.href = canMap ? '#visit-map' : homeAvailable($('#contact')) ? '#contact' : '/contact';
+  const calendarLink = homeGateway.querySelector('a[href="#events-calendar"]');
+  if (calendarLink) calendarLink.hidden = !homeAvailable($('#events-calendar'));
+};
+const homeSyncDirectory = () => {
+  // CMS sections stay hidden/unpublished exactly as before. Directory links
+  // select a published destination, without exposing a hidden prayer form.
+  for (const link of $$('[data-home-destinations]', homeGateway)) {
+    const candidates = link.dataset.homeDestinations.split(/\s+/).map(id => document.getElementById(id));
+    const target = candidates[0]?.id === 'give' ? (homeAvailable(candidates[0]) ? candidates[0] : null) : candidates.find(homeAvailable);
+    link.hidden = !target;
+    if (target) link.href = '#' + target.id;
+  }
+  const notices = $('#home-notices-link');
+  if (notices && notices.hidden && homeAvailable($('#contact'))) {
+    notices.hidden = false;
+    notices.href = '#contact';
+    notices.querySelector('small').textContent = 'Contact the church for current notices and updates.';
+  } else if (notices) {
+    const headline = homeAvailable($('#announcements')) ? $('#announce-grid h3')?.textContent : '';
+    const reference = homeAvailable($('#verse')) ? $('#verse-ref')?.textContent : '';
+    const detail = headline ? 'Latest: ' + headline : reference ? 'Verse of the day: ' + reference : 'The latest notices, updates and verse of the day.';
+    notices.querySelector('small').textContent = detail.length > 130 ? detail.slice(0,127) + '…' : detail;
+  }
+};
+const homeCollapseSections = () => {
+  for (const id of BUILTIN_SECTIONS) {
+    const section = document.getElementById(id);
+    if (section && section.id !== 'hero-section') section.classList.toggle('home-editorial-collapsed', !homeShowAll);
+  }
+};
+const homeApplyEditorial = settings => {
+  if (!homeGateway || !homeFullControl) return;
+  homeSettings = settings;
+  // applyLayout moves only the original direct section nodes. Keep the
+  // gateway directly after the pinned hero, without changing their order.
+  $('#hero-section')?.after(homeGateway);
+  homeRenderWeekly();
+  homeSyncDirectory();
+  if (!homeReady && !PREVIEW) {
+    homeReady = true;
+    homeFullControl.hidden = false;
+    homeCollapseSections();
+    document.body.classList.add('home-editorial-ready');
+    homeRefillControl();
+    if (new URLSearchParams(location.search).has('m')) homeReveal($('#sermons'));
+    homeNavigateHash({scroll: true});
+    homeRefreshMotion();
+  } else if (homeReady) {
+    homeNavigateHash({scroll: false});
+    homeRefreshMotion();
+  }
+};
+if (homeGateway && homeFullControl) {
+  // Capture before the existing map loader / native hash navigation, so the
+  // target has real layout when Leaflet initializes. Do not prevent defaults.
+  document.addEventListener('click', event => {
+    if (!homeReady || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || (link.target && link.target !== '_self')) return;
+    try {
+      const url = new URL(link.getAttribute('href'), location.href);
+      if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search || !url.hash) return;
+      const target = homeHashTarget(url.hash);
+      homeReveal(target, (link.dataset.homeDestinations || '').split(/\s+/));
+    } catch { /* The browser handles unsupported links as before. */ }
+  }, true);
+  addEventListener('hashchange', () => homeNavigateHash({scroll: true}));
+  homeFullControl.addEventListener('click', () => {
+    homeShowAll = !homeShowAll;
+    homeCollapseSections();
+    // A visitor may still have a deep-linked section in the address bar.
+    if (!homeShowAll && location.hash && homeSection(homeHashTarget(location.hash))) {
+      history.replaceState(history.state, '', location.pathname + location.search + '#homepage-gateway');
+    }
+    homeRefillControl();
+    homeRefreshMotion();
+  });
+  setInterval(homeRenderWeekly, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) homeRenderWeekly(); });
+}
 
 const applySettings = (s) => {
   currentSettings = s;
@@ -1912,6 +2078,8 @@ const applySettings = (s) => {
 
   applyLayout(s);
   syncSupportInquiryLinks();
+  // Extras render notices and past events on pai:settings first.
+  queueMicrotask(() => homeApplyEditorial(s));
 };
 
 // Redirect to separate admin page if query param present
