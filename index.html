@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="media-posts.css">
   <link rel="stylesheet" href="hero-slides.css">
   <link rel="stylesheet" href="footer-fix.css?v=20261221-compact">
-  <link rel="stylesheet" href="public-polish.css?v=20261223-map-raster">
+  <link rel="stylesheet" href="public-polish.css?v=20261225-editorial">
 </head>
 <body class="public-home">
   <a class="skip" href="#main">Skip to content</a>
@@ -52,7 +52,7 @@
       </a>
       <nav class="nav" id="primary-nav" aria-label="Primary navigation">
         <a href="#hero-section" class="nav-home">Home</a>
-        <a href="#about" data-copy-key="navAbout">About</a>
+        <a href="#plan-your-visit" class="nav-visit">Visit</a>
         <details class="nav-watch" id="nav-watch">
           <summary><span data-copy-key="navWatch">Watch</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
           <div class="nav-watch-links">
@@ -60,11 +60,17 @@
             <a href="#sermons" data-copy-key="navSermons">Recorded sermons</a>
           </div>
         </details>
-        <a href="#events" data-copy-key="navEvents">Events</a>
-        <a href="#gallery" data-copy-key="navGallery">Gallery</a>
-        <a href="/blog/">Blog</a>
         <a href="/academy" class="nav-academy">Academy</a>
-        <a href="#contact" data-copy-key="navContact">Contact</a>
+        <a href="#events" data-copy-key="navEvents">Events</a>
+        <a href="#about" data-copy-key="navAbout">About</a>
+        <details class="nav-watch" id="nav-more">
+          <summary><span>More</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="nav-watch-links">
+            <a href="#gallery" data-copy-key="navGallery">Gallery</a>
+            <a href="/blog/">Blog</a>
+            <a href="#contact" data-copy-key="navContact">Contact</a>
+          </div>
+        </details>
         <a href="/member" class="nav-member">Members</a>
         <a class="nav-give" href="#give" data-copy-key="navGive">Give</a>
       </nav>
@@ -92,6 +98,57 @@
         <div class="hero-note" id="hero-note"><span class="pulse"></span> Faith • Prayer • Prophetic Ministry</div>
       </div>
     </section>
+
+    <div id="homepage-gateway" class="home-editorial" aria-label="Explore Prayer Army International">
+      <div class="container">
+        <div class="home-service" id="home-service">
+          <div class="home-service-copy">
+            <p class="home-kicker">Worship with us</p>
+            <h2 id="home-service-title">Weekly services</h2>
+            <p id="home-service-when">View the church calendar for Ghana-time service details.</p>
+          </div>
+          <div class="home-service-actions">
+            <a class="btn btn-gold" id="home-directions" href="#contact">Get directions <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="#events-calendar">Full calendar <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+        <section class="home-pathways" aria-labelledby="home-pathways-heading">
+          <header class="home-pathways-heading">
+            <div><p class="home-kicker">Your journey starts here</p><h2 id="home-pathways-heading">Connect with the ministry.</h2></div>
+            <p>Find what you need today, from a message of faith to training, gatherings and prayer.</p>
+          </header>
+          <div class="home-pathways-grid">
+            <a class="home-pathway" href="#sermons" data-home-destinations="sermons live">
+              <img src="assets/images/FB_IMG_1790281497257.jpg" alt="Prophet Suglo Prosper preaching" width="2048" height="1810" loading="lazy" decoding="async">
+              <span class="home-pathway-label">01 · Watch <span aria-hidden="true">↗</span></span><h3>Messages</h3><p>Live services, recorded sermons and the archive.</p>
+            </a>
+            <a class="home-pathway" href="/academy">
+              <img src="assets/images/FB_IMG_1790280284954.jpg" alt="Prophet Suglo Prosper teaching" width="1365" height="2048" loading="lazy" decoding="async">
+              <span class="home-pathway-label">02 · Learn <span aria-hidden="true">↗</span></span><h3>PAI Academy</h3><p>Courses, admissions and discipleship.</p>
+            </a>
+            <a class="home-pathway" href="#events" data-home-destinations="events">
+              <img src="assets/images/FB_IMG_1790281482379.jpg" alt="Prayer Army International congregation" width="2048" height="1365" loading="lazy" decoding="async">
+              <span class="home-pathway-label">03 · Gather <span aria-hidden="true">↗</span></span><h3>Events &amp; calendar</h3><p>Weekly activities and ministry programmes.</p>
+            </a>
+            <a class="home-pathway" href="#testimonies" data-home-destinations="prayer prayer-wall testimonies connect">
+              <img src="assets/images/FB_IMG_1790280370618.jpg" alt="Outdoor ministry gathering in Ghana" width="2048" height="932" loading="lazy" decoding="async">
+              <span class="home-pathway-label">04 · Pray <span aria-hidden="true">↗</span></span><h3>Prayer &amp; testimonies</h3><p>Read stories of faith and connect with the ministry.</p>
+            </a>
+          </div>
+        </section>
+        <div class="home-foundation">
+          <div><p class="home-kicker">Our foundation</p><h2>A people of prayer, faith and purpose.</h2><p>Discover our story, mission, vision, convictions and founder.</p></div>
+          <a class="btn btn-ghost" href="#foundation" data-home-destinations="foundation about">About the ministry <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="home-directory" aria-label="More ways to connect">
+          <a href="#announcements" data-home-destinations="announcements verse" id="home-notices-link"><span><strong>Church announcements</strong><small>The latest notices, updates and verse of the day.</small></span><span aria-hidden="true">↗</span></a>
+          <div class="home-directory-media"><a href="/blog/"><span><strong>Articles</strong><small>Read ministry messages.</small></span><span aria-hidden="true">↗</span></a><a href="#gallery" data-home-destinations="gallery"><span><strong>Gallery</strong><small>Explore ministry moments.</small></span><span aria-hidden="true">↗</span></a></div>
+          <a href="#give" data-home-destinations="give connect"><span><strong>Give, partner or serve</strong><small>Support the work of the ministry.</small></span><span aria-hidden="true">↗</span></a>
+          <a href="#contact" data-home-destinations="contact locations connect plan-your-visit"><span><strong>Contact &amp; locations</strong><small>Find our branches, maps and directions.</small></span><span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="home-full-control"><button type="button" id="home-expand-all" hidden aria-expanded="false">View all ministry information <span aria-hidden="true">↓</span></button></div>
+      </div>
+    </div>
 
     <section class="quick-links" id="quick-links">
       <div class="container quick-grid reveal">
@@ -673,7 +730,7 @@
   <button class="return-to-top" id="return-to-top" type="button" aria-label="Back to top" title="Back to top" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
   <div id="toast-container"></div>
   <script src="/public-brand.js?v=20261216-seal"></script>
-  <script src="script.js?v=20261223-map-raster"></script>
+  <script src="script.js?v=20261225-editorial"></script>
   <script src="site-extras.js?v=20261220-blog"></script>
   <script src="agent-tools.js" defer></script>
   <script src="public-media-posts.js" defer></script>

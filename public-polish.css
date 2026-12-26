@@ -1203,3 +1203,108 @@ html{background:var(--pai-night)}
 #hq-raster-map .leaflet-popup-content {color:#192032;}
 #hq-raster-map a {color:#07588a;}
 @media(max-width:760px){#hq-raster-map{height:320px;min-height:320px;}}
+
+/* Editorial homepage: a compact gateway, with original CMS sections below it.
+   Sections only collapse after JS has wired every anchor. No script = full page.
+   Publication and visibility rules remain independent (hidden / .pai-off). */
+.public-home #main>.home-editorial{background:#0c1727;color:#fffbef;padding:0 0 10px}
+.home-editorial .container{position:relative;width:min(1320px,calc(100% - 80px));margin-inline:auto}
+.home-kicker{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--pai-gold-light);margin:0 0 9px}
+.home-service,.home-foundation{display:flex;align-items:center;justify-content:space-between;gap:24px;background:#172538;border-left:3px solid var(--pai-gold-light);padding:26px 30px}
+.home-service{position:relative;z-index:3;margin-top:-34px;box-shadow:0 9px 25px rgba(0,0,0,.14)}
+.home-service-copy{min-width:0}
+.home-service h2,.home-foundation h2{font:400 clamp(23px,2.5vw,30px)/1.3 var(--pai-serif);letter-spacing:-.02em;color:#fffbef;margin:0 0 6px}
+.home-service h2 span{font:700 17px/1.3 var(--pai-sans);color:var(--pai-gold-light);white-space:nowrap;display:inline-block;margin-inline-start:12px}
+.home-service-copy>p:last-child,.home-foundation p:last-child{font:400 14px/1.5 var(--pai-sans);color:#c1c6d0;margin:0;overflow-wrap:anywhere}
+.home-service-actions{display:flex;gap:10px;flex:0 0 auto;flex-wrap:wrap}
+.home-editorial .btn{font:700 14px/1.3 var(--pai-sans);min-height:46px;padding:12px 20px;border-radius:2px;white-space:normal;text-align:center}
+.home-editorial .btn-gold{color:#111b2b;background:var(--pai-gold-light);border-color:var(--pai-gold-light)}
+.home-editorial .btn-ghost{color:#fff;border:1px solid #5a616c;background:transparent}
+.home-pathways{padding:40px 0 42px;background:transparent!important}
+.home-pathways-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:25px}
+.home-pathways-heading h2{font:400 clamp(29px,3.5vw,43px)/1.2 var(--pai-serif);color:#fffbef;margin:0;letter-spacing:-.025em}
+.home-pathways-heading>p{max-width:335px;margin:0;color:#c1c6d0;font:400 14px/1.5 var(--pai-sans)}
+.home-pathways-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.home-pathway{display:block;min-width:0;overflow-wrap:anywhere;border-top:1px solid #756448;padding-top:12px;color:#fffbef;text-decoration:none}
+.home-pathway img{display:block;width:100%;height:clamp(100px,12vw,155px);object-fit:cover;object-position:center 23%}
+.home-pathway:nth-child(2) img{object-position:center top}
+.home-pathway:nth-child(3) img,.home-pathway:nth-child(4) img{object-position:center}
+.home-pathway-label{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:13px 0 8px;color:var(--pai-gold-light);font:700 11px/1.4 var(--pai-sans);text-transform:uppercase;letter-spacing:.13em}
+.home-pathway-label span{font-size:20px;letter-spacing:0}
+.home-pathway h3{font:400 clamp(21px,2vw,27px)/1.2 var(--pai-serif);color:#fffbef;margin:0 0 6px}
+.home-pathway p{margin:0;color:#c1c6d0;font:400 14px/1.45 var(--pai-sans)}
+.home-pathway:hover h3,.home-directory a:hover strong{text-decoration:underline;text-decoration-color:var(--pai-gold-light);text-underline-offset:5px}
+.home-directory{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+.home-directory a{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:19px 0;min-width:0;min-height:72px;border-top:1px solid #756448;color:#fffbef;text-decoration:none}
+.home-directory strong{font-size:16px;font-weight:700;display:block;overflow-wrap:anywhere}
+.home-directory small{font-size:13px;line-height:1.45;color:#c1c6d0;display:block;margin-top:4px}
+.home-directory a>span:last-child{font-size:19px;color:var(--pai-gold-light);font-weight:700}
+.home-directory-media{display:grid;grid-template-columns:1fr 1fr;gap:14px;min-width:0}
+.home-full-control{display:flex;justify-content:center;border-top:1px solid #354052;padding:17px 0 8px}
+.home-full-control button{border:1px solid #756448;background:transparent;color:var(--pai-gold-light);font:700 14px var(--pai-sans);padding:12px 18px;min-height:46px;cursor:pointer;border-radius:3px}
+.home-editorial :is(a,button):focus-visible{outline:3px solid var(--pai-gold-light);outline-offset:4px}
+.public-home.home-editorial-ready #main>section.home-editorial-collapsed{display:none!important}
+.public-home #main :is(#visit-map,#weekly,#messages-archive,[id^="home-"]){scroll-margin-top:calc(var(--header-h,90px) + 14px)}
+/* More restrained hero, retaining the current brand image, all editable
+   calls to action, video/carousel controls, and reduced-motion safeguards. */
+.public-home #hero-section{min-height:clamp(510px,48vw,660px);padding-bottom:34px}
+.public-home #hero-section .hero-media{inset:var(--header-h,90px) 0 0 0;background-position:center 45%}
+.public-home #hero-section .hero-overlay{inset:var(--header-h,90px) 0 0;background:linear-gradient(90deg,#0b1526 0%,rgba(11,21,38,.96) 27%,rgba(11,21,38,.66) 54%,rgba(11,21,38,.06) 100%)}
+.public-home #hero-section .hero-content{padding-block:clamp(35px,5vw,70px) 30px}
+.public-home #hero-section h1{font-size:clamp(46px,5.2vw,76px);line-height:1.1;max-width:710px;margin-bottom:22px}
+.public-home #hero-section .hero-actions{margin-top:23px;gap:9px}
+.public-home #hero-section .hero-actions .btn{min-height:46px;font-size:14px;padding:12px 18px;border-radius:3px}
+.public-home #hero-section .hero-note{margin-top:17px}
+.public-home #hero-section .hero-copy{font-size:17px;line-height:1.55;max-width:480px}
+.public-home #hero-section:has(.hero-carousel-controls:not([hidden])) .hero-content{padding-bottom:62px}
+@media(max-width:900px){
+ .home-editorial .container{width:calc(100% - 48px)}
+ .home-pathways-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .home-pathway img{height:clamp(100px,21vw,155px)}
+ .home-service{margin-top:-19px}
+ .home-service-actions{flex:0 1 auto}
+}
+@media(max-width:760px){
+ .home-editorial .container{width:calc(100% - 36px)}
+ .home-service,.home-foundation{display:block;padding:18px 16px}
+ .home-service{margin-top:-15px}
+ .home-service h2 span{display:block;margin:7px 0 0}
+ .home-service-actions{margin-top:14px;gap:8px}
+ .home-editorial .btn{font-size:13px;padding:10px 14px;min-height:44px}
+ .home-pathways{padding:29px 0}
+ .home-pathways-heading{display:block;margin-bottom:18px}
+ .home-pathways-heading>p{margin-top:10px}
+ .home-pathways-grid{gap:20px 13px}
+ .home-pathway{padding-top:8px}
+ .home-pathway img{height:clamp(88px,24vw,155px)}
+ .home-pathway-label{margin-top:10px;font-size:10px}
+ .home-pathway h3{font-size:21px}
+ .home-pathway p{font-size:12px}
+ .home-foundation>a{margin-top:13px}
+ .home-directory{grid-template-columns:1fr;gap:0}
+ .home-directory a{padding:15px 0;min-height:64px}
+ .home-full-control{padding-top:13px}
+ .public-home #hero-section{min-height:0;padding-bottom:15px}
+ .public-home #hero-section .hero-media{inset:var(--header-h,86px) 0 0;height:auto;background-position:49% center}
+ .public-home #hero-section .hero-overlay{inset:var(--header-h,86px) 0 0;height:auto;background:linear-gradient(0deg,#0c1727 0%,rgba(12,23,39,.92) 30%,rgba(12,23,39,.65) 65%,rgba(12,23,39,.10) 100%)}
+ .public-home #hero-section .hero-content{padding:clamp(75px,24vw,145px) 0 29px}
+ .public-home #hero-section h1{font-size:clamp(34px,10vw,47px);line-height:1.1;margin-bottom:14px}
+ .public-home #hero-section .hero-copy{font-size:15px}
+ .public-home #hero-section .hero-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}
+ .public-home #hero-section .hero-actions .btn{width:auto;min-height:44px;font-size:13px;padding:10px 13px}
+ .public-home #hero-section .hero-note{margin-top:16px}
+}
+@media(max-width:360px){.home-service-actions{display:grid;grid-template-columns:1fr}.home-pathway h3{font-size:19px}.home-directory-media{gap:10px}}
+@media(prefers-reduced-motion:reduce){.home-editorial *{transition:none}}
+/* The wordmark is the desktop home link; keep explicit Home in the mobile
+   menu, and retain all secondary links in an accessible disclosure. */
+@media(min-width:1280px){.public-home.home-editorial-ready #primary-nav .nav-home{display:none}}
+.home-editorial .btn{letter-spacing:0;text-transform:none}
+@media(max-width:760px){
+ .public-home #hero-section .hero-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;width:100%;max-width:440px}
+ .public-home #hero-section .hero-actions .btn{width:100%;padding:10px 11px;justify-content:center}
+ .public-home #hero-section .hero-actions .btn-gold{grid-column:1/-1}
+ .home-service-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .home-service-actions .btn{padding:10px 9px;letter-spacing:0;text-transform:none}
+}
+@media(max-width:350px){.home-service-actions{grid-template-columns:1fr}}

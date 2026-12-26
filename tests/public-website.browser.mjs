@@ -29,8 +29,8 @@ const publicFiles = new Set([
   'public-media-posts.js', 'agent-tools.js', 'public-brand.js',
 ]);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PAI_TEST_CHROMIUM || undefined });
-async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedTime, mapKey = '', gpsPermission = false) {
-  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion });
+async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedTime, mapKey = '', gpsPermission = false, compact = false, initialPath = '/', noJs = false) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion, javaScriptEnabled: !noJs });
   if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime));
   if(gpsPermission){await page.context().grantPermissions(['geolocation']);await page.context().setGeolocation({latitude:10.11001,longitude:-2.53002});}
   const errors = [];
@@ -63,11 +63,103 @@ async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedT
       return route.fulfill({ status: 404, body: 'Not found' });
     return route.fulfill({ path: join(root, path) });
   });
-  await page.goto('https://pai.test/');
-  await page.locator('#events-track .event-empty, #events-track .event-slide[aria-roledescription]').first().waitFor();
+  await page.goto('https://pai.test' + initialPath);
+  if (noJs) return { page, errors };
+  await page.locator('#events-track .event-empty, #events-track .event-slide[aria-roledescription]').first().waitFor({state:'attached'});
+  await page.locator('body.home-editorial-ready').waitFor();
+  if (!compact) {
+    await page.locator('#home-expand-all').click();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.locator('#return-to-top').waitFor({state:'hidden'});
+  }
   return { page, errors };
 }
 try {
+  // The new default is the shorter gateway. Original functional checks below
+  // run through the public "View all ministry information" control.
+  for (const width of [320,390,768,1440]) {
+    const settings = {...base,weekly:bundled.weekly,contact:{...base.contact,address:'HQ Wa XO-4613-8414'},
+      announcements:[{title:'Active announcement',body:'Full announcement text',published:true,date:'2026-12-23'}],
+      verses:[{text:'Verse text for testing',ref:'Test verse'}]};
+    const {page, errors} = await pageWith(width,settings,'reduce','2026-12-25T19:00:00Z','',false,true);
+    const gateway=page.locator('#homepage-gateway');
+    assert.equal(await gateway.locator('.home-pathway').count(),4);
+    assert.match(await page.locator('#home-service-title').innerText(), /Sunday Morning Diplomatic Service[\s\S]*8:00 AM/i);
+    assert.match(await page.locator('#home-service-when').innerText(), /December|Dec/);
+    assert.match(await page.locator('#home-service-when').innerText(), /Ghana time \(GMT\)/);
+    assert.equal(await page.locator('#home-directions').getAttribute('href'), '#visit-map');
+    assert.equal(await page.locator('#home-expand-all').getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('#sermons').isVisible(),false);
+    assert.equal(await page.locator('#foundation').isVisible(),false);
+    assert.equal(await page.locator('#weekly .weekly-card').count(),4);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true);
+    const compactHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+    if (process.env.PAI_PREVIEW_DIRECTORY && (width === 390 || width === 1440)) {
+      await gateway.locator('.home-pathway img').evaluateAll(imgs=>Promise.all(imgs.map(img=>{img.loading='eager';return img.decode()})));
+      await page.screenshot({path:join(process.env.PAI_PREVIEW_DIRECTORY,'Prayer-Army-Editorial-'+width+'.png'),fullPage:true,animations:'disabled'});
+    }
+    await gateway.locator('a[href="#sermons"]').click();
+    await page.locator('#sermons').waitFor();
+    assert.equal(await page.locator('#live').isVisible(),true);
+    assert.equal(await page.locator('#foundation').isVisible(),false);
+    assert.equal(new URL(page.url()).hash,'#sermons');
+    await gateway.locator('a[href="#foundation"]').click();
+    assert.equal(await page.locator('#foundation').isVisible(),true);
+    assert.equal(await page.locator('#about').isVisible(),true);
+    assert.equal(await page.locator('#foundation-mission-text').textContent(),base.foundation.missionText);
+    await gateway.locator('#home-notices-link').click();
+    assert.equal(await page.getByText('Full announcement text',{exact:true}).isVisible(),true);
+    assert.equal(await page.locator('#verse').isVisible(),true);
+    await gateway.locator('a[href="#testimonies"]').click();
+    assert.equal(await page.locator('#testimonies').isVisible(),true);
+    assert.equal(await page.locator('#prayer').isVisible(),false);
+    assert.equal(await page.locator('#prayer-wall').isVisible(),false);
+    await page.locator('#share-testimony summary').click();
+    assert.equal(await page.locator('#testimony-form').isVisible(),true);
+    await page.locator('#home-directions').click();
+    await page.locator('#hq-raster-map .leaflet-marker-icon').waitFor();
+    assert.equal(await page.locator('#visit-map').isVisible(),true);
+    await page.locator('#home-expand-all').click();
+    assert.equal(await page.locator('#home-expand-all').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('#weekly').isVisible(),true);
+    assert.equal(await page.locator('#give').isVisible(),true);
+    assert.equal(await page.locator('#gallery').isVisible(),true);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight)>compactHeight*2);
+    await page.locator('#home-expand-all').click();
+    assert.equal(await page.locator('#give').isVisible(),false);
+    assert.equal(await page.locator('#prayer').isVisible(),false);
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+  {
+    const settings={...base,weekly:[...bundled.weekly,{day:'Friday',time:'11 PM',title:'Private next service',private:true},{day:'Saturday',time:'7 AM',title:'Unpublished next service',published:false}]};
+    const {page,errors}=await pageWith(390,settings,'reduce','2026-12-25T19:00:00Z','',false,true,'/#messages-archive');
+    assert.match(await page.locator('#home-service-title').textContent(),/Sunday Morning Diplomatic Service/);
+    assert.equal(await page.locator('#messages-archive').isVisible(),true);
+    await page.evaluate(()=>location.hash='#give-options');
+    await page.locator('#give-options').waitFor();
+    await page.goBack(); await page.locator('#messages-archive').waitFor();
+    assert.equal(new URL(page.url()).hash,'#messages-archive');
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  {
+    const {page,errors}=await pageWith(390,{...base,layout:{items:[{id:'give',visible:false,published:false}],custom:[]}},'reduce',undefined,'',false,true);
+    assert.equal(await page.locator('#home-service-title').textContent(),'Weekly services');
+    // Giving is not published: do not promote it in the directory.
+    assert.equal(await page.locator('#homepage-gateway a[data-home-destinations="give connect"]').isVisible(),false);
+    assert.equal(await page.locator('#give').isVisible(),false);
+    await page.locator('#home-expand-all').click();
+    assert.equal(await page.locator('#give').isVisible(),false);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  {
+    const {page}=await pageWith(390,base,'reduce',undefined,'',false,true,'/#foundation',true);
+    assert.equal(await page.locator('#foundation').isVisible(),true);
+    assert.equal(await page.locator('#sermons').isVisible(),true);
+    assert.equal(await page.locator('#home-expand-all').isVisible(),false);
+    assert.equal(await page.locator('#prayer').isVisible(),false);
+    await page.close();
+  }
   for (const width of [390,1440]) {
     const {page,errors}=await pageWith(width,{...base,weekly:bundled.weekly},'reduce','2026-12-23T16:00:00Z');
     const agenda=page.locator('#calendar-agenda');
@@ -245,6 +337,14 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await watch.evaluate(el => el.open), false);
     assert.equal(await watchButton.evaluate(el => el === document.activeElement), true);
+    const more = page.locator('#nav-more'), moreButton=more.locator('summary');
+    await moreButton.press('Enter');
+    assert.equal(await more.locator('a[href="/blog/"]').isVisible(),true);
+    assert.equal(await more.locator('a[href="#gallery"]').isVisible(),true);
+    await more.locator('a[href="#gallery"]').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await more.evaluate(el=>el.open),false);
+    assert.equal(await moreButton.evaluate(el=>el===document.activeElement),true);
     if (width <= 1279) await page.keyboard.press('Escape');
     const visitStart = page.getByRole('link', { name: 'Plan your first visit' });
     assert.equal(await visitStart.getAttribute('href'), '#plan-your-visit');
