@@ -121,7 +121,7 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  const from=new Date(Date.now()-60000).toISOString().replace(/\.\d{3}Z$/,'Z'),to=new Date(Date.now()+600000).toISOString().replace(/\.\d{3}Z$/,'Z');
  await call(mr+'/activate',200,{body:{opens_at:from,closes_at:to,duration_minutes:10,max_attempts:1,passing_percent:50,result_policy:'manual'}});
  await db.execute("INSERT INTO academy_enrollments(course_id,account_id,status) VALUES (?,?,'active')",[manualCourse,enrolled]);
- const {attempt_id:ma}=await call('/student/assessments/'+manualQuiz+'/start',201,{student:enrolled});
+ const {attempt_id:ma}=await call('/student/assessments/'+manualQuiz+'/start',201,{student:enrolled,body:{}});
  const mp='/student/attempts/'+ma;const mq=await call(mp,200,{student:enrolled});
  const answers2={[mq.questions[0].id]:[mq.questions[0].options[0].id],[mq.questions[1].id]:[mq.questions[1].options[0].id,mq.questions[1].options[2].id]};
  const pending=await call(mp+'/submit',200,{student:enrolled,body:{answers:answers2}});assert.equal(pending.result_pending,true);assert.equal(pending.earned_points,undefined);
