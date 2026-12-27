@@ -8,6 +8,7 @@ import {parseAssessmentCsv} from '../academy-question-csv.js';
 import {createAcademyStaffRouter} from '../academy-staff.js';
 import {createAcademyExamRouter} from '../academy-exams.js';
 import {createAcademyCertificateRouter} from '../academy-certificates.js';
+import {resultDocument} from '../academy-result-document.js';
 
 const header='question_text,question_type,points,option_a,option_b,option_c,correct_options';
 const quiz=header+'\n"Who spoke, then listened?",single_choice,1,Apostle,Disciple,Teacher,A\nChoose both,multiple_choice,2,First,Second,Third,A|C';
@@ -18,6 +19,10 @@ test('CSV returns ordered answer keys and rejects invalid or repeated questions'
  for(const bad of [header+'\nOnly one,single_choice,1,One,Two,,C',header+'\nNeither,multiple_choice,1,One,Two,,A|A',quiz+'\nchoose both,single_choice,1,One,Two,,A',header+'\n"Malformed,single_choice,1,A,B,,A','x'.repeat(262145)])assert.throws(()=>parseAssessmentCsv(bad));
 });
 
+test('printable results escape names and course content, use nonce and do not include answers',()=>{
+ const d=resultDocument({display_name:'<script>alert(1)</script>',course_title:'A & B',title:'Example',attempt_number:1,submitted_at:'2027-01-01 12:00',earned_points:4,possible_points:5},{percentage:80,passed:true});
+ assert.ok(d.html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert.ok(!d.html.includes('<script>alert(1)</script>'));assert.ok(d.html.includes('A &amp; B'));assert.ok(d.html.includes('Print / Save as PDF'));assert.ok(d.html.includes('nonce="'+d.nonce+'"'));assert.ok(!d.html.includes('answer_json'));
+});
 const useDB=!!process.env.PAI_TEST_DB_PORT;
 test('Academy draft CSV, activation and learner result persist on MariaDB', {skip:!useDB},async t=>{
  const source={host:process.env.PAI_TEST_DB_HOST||'127.0.0.1',port:Number(process.env.PAI_TEST_DB_PORT),user:process.env.PAI_TEST_DB_USER||'root',password:process.env.PAI_TEST_DB_PASSWORD||'',timezone:'Z'};
@@ -27,8 +32,8 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  t.after(async()=>{await init.query('DROP DATABASE `'+name+'`');await init.end()});
  const db=mysql.createPool({...source,database:name,multipleStatements:true});
  t.after(()=>db.end());
- for(const file of ['001_public_identity.sql','006_academy_foundation.sql','007_academy_lesson_progress.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
- const envKeys=['PAI_ACADEMY_STAFF_ENABLED','PAI_ACADEMY_EXAMS_ENABLED','PAI_ACADEMY_PUBLISH_ENABLED','PAI_ACADEMY_CERTIFICATES_ENABLED'];
+ for(const file of ['001_public_identity.sql','006_academy_foundation.sql','007_academy_lesson_progress.sql','028_academy_result_release.sql'])await db.query(await readFile(new URL('../migrations/'+file,import.meta.url),'utf8'));
+ const envKeys=['PAI_ACADEMY_STAFF_ENABLED','PAI_ACADEMY_EXAMS_ENABLED','PAI_ACADEMY_PUBLISH_ENABLED','PAI_ACADEMY_CERTIFICATES_ENABLED','PAI_ACADEMY_RESULT_RELEASE_ENABLED'];
  const initial=Object.fromEntries(envKeys.map(k=>[k,process.env[k]]));
  for(const k of envKeys)process.env[k]='true';
  process.env.PAI_ACADEMY_CERTIFICATES_ENABLED='false';
@@ -103,5 +108,32 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  assert.equal(replay.certificate.verification_token,issued.certificate.verification_token);
  assert.equal((await call('/student/my-certificates',200,{student:other})).certificates.length,0);
  assert.equal((await call('/student/my-certificates',200,{student:enrolled})).certificates.length,1);
+ // Manual release is an atomic, auditable decision; old immediate results remain printable.
+ const print=path=>fetch(base+path,{headers:{'x-test-student':enrolled}});
+ const original=await print(attempt+'/result');assert.equal(original.status,200);assert.match(original.headers.get('cache-control'),/no-store/);
+ assert.match(await original.text(),/Print \/ Save as PDF/);
+ const {id:manualCourse}=await call('/staff/courses',201,{body:{title:'Release test',slug:'release-test'}});
+ await call('/staff/courses/'+manualCourse+'/lessons',201,{body:{title:'Opening',content:'Synthetic lesson'}});
+ await call('/staff/courses/'+manualCourse+'/publish',200,{body:{}});
+ const {id:manualQuiz}=await call('/staff/courses/'+manualCourse+'/assessments',201,{body:{title:'Deferred result',kind:'exam',duration_minutes:30}});
+ const mr='/staff/assessments/'+manualQuiz;
+ await call(mr+'/questions/import',200,{body:{csv:quiz,mode:'append'}});
+ const from=new Date(Date.now()-60000).toISOString().replace(/\.\d{3}Z$/,'Z'),to=new Date(Date.now()+600000).toISOString().replace(/\.\d{3}Z$/,'Z');
+ await call(mr+'/activate',200,{body:{opens_at:from,closes_at:to,duration_minutes:10,max_attempts:1,passing_percent:50,result_policy:'manual'}});
+ await db.execute("INSERT INTO academy_enrollments(course_id,account_id,status) VALUES (?,?,'active')",[manualCourse,enrolled]);
+ const {attempt_id:ma}=await call('/student/assessments/'+manualQuiz+'/start',201,{student:enrolled});
+ const mp='/student/attempts/'+ma;const mq=await call(mp,200,{student:enrolled});
+ const answers2={[mq.questions[0].id]:[mq.questions[0].options[0].id],[mq.questions[1].id]:[mq.questions[1].options[0].id,mq.questions[1].options[2].id]};
+ const pending=await call(mp+'/submit',200,{student:enrolled,body:{answers:answers2}});assert.equal(pending.result_pending,true);assert.equal(pending.earned_points,undefined);
+ await call(mp+'/result',404,{student:enrolled});await call(mp+'/result',404,{student:other});await call(mp+'/result',401);
+ const pendingHistory=(await call('/student/my-attempts',200,{student:enrolled})).attempts.find(a=>a.id===ma);assert.equal(pendingHistory.percentage,null);
+ await call(mr+'/release-results',403,{staff:'registrar',body:{}});await call(mr+'/release-results',409,{body:{}});
+ await db.execute("UPDATE academy_assessments SET closes_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE id=?",[manualQuiz]);
+ await call(mr+'/release-results',200,{body:{}});
+ const [[{released_by}]]=await db.execute("SELECT released_by FROM academy_result_releases WHERE assessment_id=?",[manualQuiz]);assert.equal(released_by,'10');
+ const resultPage=await print(mp+'/result');assert.equal(resultPage.status,200);const rendered=await resultPage.text();assert.match(rendered,/Deferred result/);assert.match(rendered,/Enrolled/);assert.ok(!rendered.includes('Other'));
+ await call(mp+'/result',404,{student:other});
+ await db.execute("UPDATE academy_enrollments SET status='withdrawn' WHERE course_id=? AND account_id=?",[manualCourse,enrolled]);await call(mp+'/result',404,{student:enrolled});
+ 
 
 });

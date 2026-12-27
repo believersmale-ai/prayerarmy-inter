@@ -18,8 +18,9 @@ export function createAcademyCertificateRouter(db){
    check(total>0,409,'Course has no published lessons');
    const [done]=await conn.execute("SELECT COUNT(*) AS total FROM academy_lesson_progress p JOIN academy_lessons l ON l.id=p.lesson_id WHERE p.enrollment_id=? AND l.course_id=? AND l.published=1",[enrollmentId,courseId]);
    check(Number(done[0].total)===total,409,'Complete all lessons first');
-   const [assessments]=await conn.execute("SELECT a.id,a.passing_percent FROM academy_assessments a WHERE a.course_id=? AND a.status IN ('active','closed')",[courseId]);
+   const [assessments]=await conn.execute("SELECT a.id,a.passing_percent,a.result_policy FROM academy_assessments a WHERE a.course_id=? AND a.status IN ('active','closed')",[courseId]);
    for(const assessment of assessments){
+    check(assessment.result_policy==='immediate',409,'Assessment results are awaiting release');
     const [passed]=await conn.execute("SELECT 1 FROM academy_attempts WHERE assessment_id=? AND account_id=? AND status='graded' AND possible_points>0 AND earned_points*100>=possible_points*? LIMIT 1",[assessment.id,accountId,assessment.passing_percent]);
     check(passed.length===1,409,'Pass every required assessment first');
    }

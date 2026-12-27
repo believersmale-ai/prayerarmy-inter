@@ -98,15 +98,18 @@ function questionImport(a,refreshQuestions){
  }catch(err){status.textContent=err.message;save.disabled=false}finally{busy=false;file.disabled=false;review.disabled=false}};
  return panel;
 }
-function assessmentActivation(a){
+function assessmentActivation(a,releaseEnabled){
  const panel=assessmentSection('Schedule and activate'),form=assessmentNode('form'),status=assessmentNode('p');
  panel.append(assessmentNode('p','Use Ghana time (GMT). Only enrolled students can take this assessment, and choice questions are graded automatically.'));
  const fields={};for(const [key,label,type,value,min,max] of [
   ['opens_at','Opens at (Ghana time)','datetime-local',''],['closes_at','Closes at (Ghana time)','datetime-local',''],
   ['duration_minutes','Time allowed per attempt (minutes)','number',a.duration_minutes||30,1,1440],['max_attempts','Attempts allowed','number',a.max_attempts||1,1,10],['passing_percent','Pass mark (%)','number',a.passing_percent??50,0,100]
  ]){const f=assessmentField(form,key+'-'+a.id,label,assessmentNode('input'));f.type=type;f.value=value;f.required=true;if(min!==undefined){f.min=min;f.max=max}fields[key]=f}
- fields.passing_percent.step='0.01';status.setAttribute('role','status');const submit=assessmentNode('button','Activate assessment');submit.type='submit';form.append(submit,status);panel.append(form);
+ fields.passing_percent.step='0.01';
+ let release=null;if(releaseEnabled){release=assessmentField(form,'result-policy-'+a.id,'Results release',assessmentNode('select'));for(const [value,label] of [['manual','Staff releases after close'],['immediate','Automatically when graded']]){const opt=assessmentNode('option',label);opt.value=value;release.append(opt)}}
+ status.setAttribute('role','status');const submit=assessmentNode('button','Activate assessment');submit.type='submit';form.append(submit,status);panel.append(form);
  form.onsubmit=async e=>{e.preventDefault();const body={};for(const [key,input] of Object.entries(fields))body[key]=input.type==='datetime-local'?input.value+':00Z':Number(input.value);
+  if(release)body.result_policy=release.value;
   if(body.closes_at<=body.opens_at){status.textContent='The closing time must be after the opening time.';return}
   if(!confirm('Activate this assessment? Its questions and answer keys will be locked.'))return;
   submit.disabled=true;try{await request('/assessments/'+encodeURIComponent(a.id)+'/activate',{method:'POST',body:JSON.stringify(body)});await loadAssessments();message('Assessment activated for its scheduled window.')}catch(err){status.textContent=err.message;submit.disabled=false}};
@@ -159,7 +162,10 @@ async function loadAssessments(){
   for(const a of data.assessments){
    const article=assessmentNode('article');article.className='academy-assessment-card';
    article.append(assessmentNode('h3',a.title),assessmentNode('p',(a.kind==='exam'?'Timed examination':'Assignment')+' · '+(a.status==='draft'?'Draft, hidden from students':a.status)+(a.duration_minutes?' · '+a.duration_minutes+' minutes':'')));
-   if(a.status==='draft'){const manual=manualQuestions(a);article.append(manual.panel,questionImport(a,manual.load),manual.keys);if(published)article.append(assessmentActivation(a));else article.append(assessmentNode('p','Publish the course before scheduling this assessment.'));}
+   if(a.status==='draft'){const manual=manualQuestions(a);article.append(manual.panel,questionImport(a,manual.load),manual.keys);if(published)article.append(assessmentActivation(a,data.result_release_enabled===true));else article.append(assessmentNode('p','Publish the course before scheduling this assessment.'));}
+   if(data.result_release_enabled===true&&a.result_policy==='manual'&&['active','closed'].includes(a.status)){
+    const release=assessmentNode('button','Release assessment results');release.type='button';release.onclick=async()=>{if(!confirm('Release all graded results for this assessment? This cannot be undone.'))return;release.disabled=true;try{await request('/assessments/'+encodeURIComponent(a.id)+'/release-results',{method:'POST',body:'{}'});await loadAssessments();message('Assessment results released.')}catch(err){message(err.message);release.disabled=false}};article.append(assessmentNode('p','Results are locked until authorized release after closing.'),release);
+   }
    assessmentList.append(article);
   }if(!data.assessments.length)assessmentList.textContent='No assessments for this course yet.';
  }catch(err){if(ticket===assessmentLoad)assessmentList.textContent=err.message}
