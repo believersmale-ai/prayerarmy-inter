@@ -27,7 +27,7 @@ form.onsubmit=async e=>{
   let result;
   if(existing){await post('/api/public/login',{email:email.value,password:password.value});result=await post('/api/public/academy/admissions/claim',{token})}
   else result=await post('/api/academy/admissions/activate',{token,password:password.value});
-  status.replaceChildren(document.createTextNode(result.message+' '));
+  status.replaceChildren(document.createTextNode(result.message+(result.student_number?' Your student ID: '+result.student_number+'.':'')+' '));
   const link=document.createElement('a');link.href=existing?'/academy/learn':'/academy/login/student';link.textContent=existing?'Open student portal':'Go to student sign-in';status.append(link);
   form.reset();form.hidden=true;toggle.hidden=true;
  }catch(err){status.textContent=err.message;submit.disabled=false;toggle.disabled=false}
