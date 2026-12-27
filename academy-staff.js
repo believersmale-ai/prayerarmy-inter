@@ -8,6 +8,7 @@ import {parseAssessmentCsv,questionKey} from './academy-question-csv.js';
 import {sameOrigin} from './node-auth.js';
 import {mountAcademyStaffMaterials} from './academy-materials.js';
 import {check,required,optional,clean,route} from './node-common.js';
+import {resultReleaseEnabled} from './academy-result-document.js';
 const numericId=value=>{const v=String(value??'');check(/^[1-9]\d{0,18}$/.test(v),400,'Invalid identifier');return v};
 const draftCourse=body=>({
  title:required(body?.title,200,'Course title'),
@@ -104,6 +105,39 @@ export function createAcademyStaffRouter({db,staff}){
   }catch(e){await conn.rollback();throw e}finally{conn.release()}
  }));
 
+ router.put('/courses/:id/lessons/:lessonId',route(async(req,res)=>{
+  const courseId=numericId(req.params.id),lessonId=numericId(req.params.lessonId);
+  const title=required(req.body?.title,200,'Lesson title'),content=optional(req.body?.content,50000);
+  const expected=req.body?.expected;
+  check(expected&&typeof expected.title==='string'&&expected.title.length<=200&&typeof expected.content==='string'&&expected.content.length<=50000,400,'Open the current lesson before editing');
+  const conn=await db.getConnection();
+  try{
+   await conn.beginTransaction();
+   const [courses]=await conn.execute('SELECT status FROM academy_courses WHERE id=? FOR UPDATE',[courseId]);
+   check(courses[0]?.status==='draft',409,'Only draft courses may be edited');
+   const [lessons]=await conn.execute('SELECT title,content,published FROM academy_lessons WHERE id=? AND course_id=? FOR UPDATE',[lessonId,courseId]);
+   const old=lessons[0];check(old&&!old.published,404,'Draft lesson unavailable');
+   check(old.title===expected.title&&(old.content||'')===expected.content,409,'Lesson was changed; reload before editing');
+   await conn.execute('UPDATE academy_lessons SET title=?,content=? WHERE id=? AND course_id=? AND published=0',[title,content,lessonId,courseId]);
+   await conn.commit();res.json({updated:true});
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+ }));
+ router.put('/courses/:id/lesson-order',route(async(req,res)=>{
+  const courseId=numericId(req.params.id),expected=req.body?.expected,order=req.body?.order;
+  const validate=values=>Array.isArray(values)&&values.length>0&&values.length<=300&&values.every(v=>typeof v==='string'&&/^[1-9][0-9]{0,18}$/.test(v))&&new Set(values).size===values.length;
+  check(validate(expected)&&validate(order)&&expected.length===order.length&&expected.every(v=>order.includes(v)),400,'Invalid lesson ordering');
+  const conn=await db.getConnection();
+  try{
+   await conn.beginTransaction();
+   const [courses]=await conn.execute('SELECT status FROM academy_courses WHERE id=? FOR UPDATE',[courseId]);
+   check(courses[0]?.status==='draft',409,'Only draft courses may be reordered');
+   const [lessons]=await conn.execute('SELECT id,published FROM academy_lessons WHERE course_id=? ORDER BY position,id LIMIT 301 FOR UPDATE',[courseId]);
+   const current=lessons.map(l=>String(l.id));check(current.length===expected.length&&current.every((id,i)=>id===expected[i])&&lessons.every(l=>!l.published),409,'Course lessons changed; reload before reordering');
+   for(const [position,id] of order.entries())await conn.execute('UPDATE academy_lessons SET position=? WHERE course_id=? AND id=? AND published=0',[position,courseId,id]);
+   await conn.commit();res.json({updated:true});
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+ }));
+
 
  // Extract text only. The PDF is held in memory and is never publicly served or saved.
  const pdfUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:12*1024*1024,files:1}});
@@ -173,7 +207,7 @@ export function createAcademyStaffRouter({db,staff}){
  router.get('/courses/:id/assessments',route(async(req,res)=>{
   const courseId=numericId(req.params.id);
   const [rows]=await db.execute('SELECT id,course_id,title,kind,status,opens_at,closes_at,duration_minutes,max_attempts,result_policy,passing_percent FROM academy_assessments WHERE course_id=? ORDER BY id DESC LIMIT 200',[courseId]);
-  res.json({assessments:rows});
+  res.json({result_release_enabled:resultReleaseEnabled(),assessments:rows});
  }));
  router.post('/courses/:id/assessments',route(async(req,res)=>{
   const courseId=numericId(req.params.id),title=required(req.body?.title,200,'Assessment title');
@@ -296,6 +330,8 @@ export function createAcademyStaffRouter({db,staff}){
   const duration=Number(req.body?.duration_minutes);
   const maxAttempts=Number(req.body?.max_attempts??1);
   const passing=Number(req.body?.passing_percent??50);
+  const resultPolicy=String(req.body?.result_policy??'immediate');
+  check(resultPolicy==='immediate'||(resultReleaseEnabled()&&resultPolicy==='manual'),400,'Invalid result release policy');
   const opens=String(req.body?.opens_at||''),closes=String(req.body?.closes_at||'');
   const utc=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
   check(utc.test(opens)&&utc.test(closes),400,'Provide UTC ISO start and end times');
@@ -321,8 +357,24 @@ export function createAcademyStaffRouter({db,staff}){
     const correct=options.filter(o=>o.is_correct).length;
     check(options.length>=2&&(question.question_type==='single_choice'?correct===1:correct>=1),409,'Complete all answer keys before activation');
    }
-   await conn.execute("UPDATE academy_assessments SET status='active',opens_at=?,closes_at=?,duration_minutes=?,max_attempts=?,passing_percent=?,result_policy='immediate' WHERE id=?",[toSql(start),toSql(end),duration,maxAttempts,passing,assessmentId]);
+   await conn.execute("UPDATE academy_assessments SET status='active',opens_at=?,closes_at=?,duration_minutes=?,max_attempts=?,passing_percent=?,result_policy=? WHERE id=?",[toSql(start),toSql(end),duration,maxAttempts,passing,resultPolicy,assessmentId]);
    await conn.commit();res.json({success:true,status:'active'});
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+ }));
+ // Manual release is an explicit, one-way, audited staff decision after the assessment closes.
+ router.post('/assessments/:id/release-results',route(async(req,res)=>{
+  check(resultReleaseEnabled(),404,'Result release unavailable');
+  const assessmentId=numericId(req.params.id),conn=await db.getConnection();
+  try{
+   await conn.beginTransaction();
+   const [rows]=await conn.execute("SELECT a.status,a.result_policy,a.closes_at<=UTC_TIMESTAMP() AS ended,c.status AS course_status FROM academy_assessments a JOIN academy_courses c ON c.id=a.course_id WHERE a.id=? FOR UPDATE",[assessmentId]);
+   const a=rows[0];check(a&&['active','closed'].includes(a.status)&&a.course_status==='published',404,'Assessment unavailable');
+   check(a.result_policy==='manual'&&Number(a.ended)===1,409,'Only manual results can be released after the assessment closes');
+   const [unfinished]=await conn.execute("SELECT id FROM academy_attempts WHERE assessment_id=? AND (status='submitted' OR (status='in_progress' AND deadline_at>UTC_TIMESTAMP())) LIMIT 1 FOR UPDATE",[assessmentId]);
+   check(!unfinished.length,409,'Complete pending assessment grading before release');
+   await conn.execute("INSERT INTO academy_result_releases(assessment_id,released_by) VALUES (?,?)",[assessmentId,String(req.staff.user_id)]);
+   await conn.execute("UPDATE academy_assessments SET result_policy='immediate' WHERE id=? AND result_policy='manual'",[assessmentId]);
+   await conn.commit();res.json({released:true});
   }catch(error){await conn.rollback();throw error}finally{conn.release()}
  }));
  return router;
