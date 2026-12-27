@@ -1,5 +1,6 @@
 import {Router} from 'express';
 import {check,route} from './node-common.js';
+import {resultReleaseEnabled,resultDocument} from './academy-result-document.js';
 const id=v=>{const s=String(v??'');check(/^[1-9][0-9]{0,18}$/.test(s),400,'Invalid ID');return s};
 const cents=value=>Math.round(Number(value)*100);
 const grade=(earned,possible,threshold)=>{
@@ -37,8 +38,16 @@ export function createAcademyExamRouter(db){
  }));
  // Expire only the signed-in student's overdue attempts; no background job needed.
  router.get('/my-attempts',route(async(req,res)=>{
-  const [rows]=await db.execute("SELECT t.id,t.assessment_id,t.attempt_number,CASE WHEN t.status='in_progress' AND t.deadline_at<=UTC_TIMESTAMP() THEN 'expired' ELSE t.status END AS status,t.started_at,t.deadline_at,t.submitted_at,t.earned_points,t.possible_points,a.title,a.passing_percent,a.result_policy FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id WHERE t.account_id=? ORDER BY t.id DESC LIMIT 100",[req.publicAccount.id]);
-  res.json({attempts:rows.map(x=>({id:String(x.id),assessment_id:String(x.assessment_id),title:x.title,attempt_number:x.attempt_number,status:x.status,started_at:x.started_at,deadline_at:x.deadline_at,submitted_at:x.submitted_at,earned_points:x.status==='graded'&&x.result_policy==='immediate'?x.earned_points:null,possible_points:x.status==='graded'&&x.result_policy==='immediate'?x.possible_points:null,percentage:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?grade(x.earned_points,x.possible_points,x.passing_percent).percentage:null,passed:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?grade(x.earned_points,x.possible_points,x.passing_percent).passed:null}))});
+  const [rows]=await db.execute("SELECT t.id,t.assessment_id,t.attempt_number,CASE WHEN t.status='in_progress' AND t.deadline_at<=UTC_TIMESTAMP() THEN 'expired' ELSE t.status END AS status,t.started_at,t.deadline_at,t.submitted_at,t.earned_points,t.possible_points,a.title,a.passing_percent,a.result_policy FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id JOIN academy_courses c ON c.id=a.course_id JOIN academy_enrollments e ON e.course_id=c.id AND e.account_id=t.account_id WHERE t.account_id=? AND e.status IN ('active','completed') AND c.status='published' ORDER BY t.id DESC LIMIT 100",[req.publicAccount.id]);
+  res.json({result_print_enabled:resultReleaseEnabled(),attempts:rows.map(x=>({id:String(x.id),assessment_id:String(x.assessment_id),title:x.title,attempt_number:x.attempt_number,status:x.status,started_at:x.started_at,deadline_at:x.deadline_at,submitted_at:x.submitted_at,earned_points:x.status==='graded'&&x.result_policy==='immediate'?x.earned_points:null,possible_points:x.status==='graded'&&x.result_policy==='immediate'?x.possible_points:null,percentage:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?grade(x.earned_points,x.possible_points,x.passing_percent).percentage:null,passed:x.status==='graded'&&x.result_policy==='immediate'&&Number(x.possible_points)>0?grade(x.earned_points,x.possible_points,x.passing_percent).passed:null}))});
+ }));
+ router.get('/attempts/:id/result',route(async(req,res)=>{
+  check(resultReleaseEnabled(),404,'Result downloads are unavailable');
+  const attemptId=id(req.params.id);
+  const [rows]=await db.execute("SELECT t.attempt_number,t.earned_points,t.possible_points,DATE_FORMAT(t.submitted_at,'%Y-%m-%d %H:%i') AS submitted_at,a.title,a.passing_percent,c.title AS course_title,u.display_name,DATE_FORMAT(r.released_at,'%Y-%m-%d %H:%i') AS released_at FROM academy_attempts t JOIN academy_assessments a ON a.id=t.assessment_id JOIN academy_courses c ON c.id=a.course_id JOIN academy_enrollments e ON e.course_id=c.id AND e.account_id=t.account_id JOIN public_accounts u ON u.id=t.account_id LEFT JOIN academy_result_releases r ON r.assessment_id=a.id WHERE t.id=? AND t.account_id=? AND t.status='graded' AND t.possible_points>0 AND a.result_policy='immediate' AND e.status IN ('active','completed') AND c.status='published' AND u.status='active' LIMIT 1",[attemptId,req.publicAccount.id]);
+  check(rows.length===1,404,'Released result unavailable');
+  const x=rows[0],document=resultDocument(x,grade(x.earned_points,x.possible_points,x.passing_percent));
+  res.set('Cache-Control','no-store, private').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex, nofollow').set('X-Content-Type-Options','nosniff').set('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+document.nonce+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('html').send(document.html);
  }));
  router.get('/attempts/:id',route(async(req,res)=>{
   const attemptId=id(req.params.id);
