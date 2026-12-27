@@ -104,6 +104,39 @@ export function createAcademyStaffRouter({db,staff}){
   }catch(e){await conn.rollback();throw e}finally{conn.release()}
  }));
 
+ router.put('/courses/:id/lessons/:lessonId',route(async(req,res)=>{
+  const courseId=numericId(req.params.id),lessonId=numericId(req.params.lessonId);
+  const title=required(req.body?.title,200,'Lesson title'),content=optional(req.body?.content,50000);
+  const expected=req.body?.expected;
+  check(expected&&typeof expected.title==='string'&&expected.title.length<=200&&typeof expected.content==='string'&&expected.content.length<=50000,400,'Open the current lesson before editing');
+  const conn=await db.getConnection();
+  try{
+   await conn.beginTransaction();
+   const [courses]=await conn.execute('SELECT status FROM academy_courses WHERE id=? FOR UPDATE',[courseId]);
+   check(courses[0]?.status==='draft',409,'Only draft courses may be edited');
+   const [lessons]=await conn.execute('SELECT title,content,published FROM academy_lessons WHERE id=? AND course_id=? FOR UPDATE',[lessonId,courseId]);
+   const old=lessons[0];check(old&&!old.published,404,'Draft lesson unavailable');
+   check(old.title===expected.title&&(old.content||'')===expected.content,409,'Lesson was changed; reload before editing');
+   await conn.execute('UPDATE academy_lessons SET title=?,content=? WHERE id=? AND course_id=? AND published=0',[title,content,lessonId,courseId]);
+   await conn.commit();res.json({updated:true});
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+ }));
+ router.put('/courses/:id/lesson-order',route(async(req,res)=>{
+  const courseId=numericId(req.params.id),expected=req.body?.expected,order=req.body?.order;
+  const validate=values=>Array.isArray(values)&&values.length>0&&values.length<=300&&values.every(v=>typeof v==='string'&&/^[1-9][0-9]{0,18}$/.test(v))&&new Set(values).size===values.length;
+  check(validate(expected)&&validate(order)&&expected.length===order.length&&expected.every(v=>order.includes(v)),400,'Invalid lesson ordering');
+  const conn=await db.getConnection();
+  try{
+   await conn.beginTransaction();
+   const [courses]=await conn.execute('SELECT status FROM academy_courses WHERE id=? FOR UPDATE',[courseId]);
+   check(courses[0]?.status==='draft',409,'Only draft courses may be reordered');
+   const [lessons]=await conn.execute('SELECT id,published FROM academy_lessons WHERE course_id=? ORDER BY position,id LIMIT 301 FOR UPDATE',[courseId]);
+   const current=lessons.map(l=>String(l.id));check(current.length===expected.length&&current.every((id,i)=>id===expected[i])&&lessons.every(l=>!l.published),409,'Course lessons changed; reload before reordering');
+   for(const [position,id] of order.entries())await conn.execute('UPDATE academy_lessons SET position=? WHERE course_id=? AND id=? AND published=0',[position,courseId,id]);
+   await conn.commit();res.json({updated:true});
+  }catch(error){await conn.rollback();throw error}finally{conn.release()}
+ }));
+
 
  // Extract text only. The PDF is held in memory and is never publicly served or saved.
  const pdfUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:12*1024*1024,files:1}});

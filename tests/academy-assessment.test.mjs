@@ -42,17 +42,29 @@ test('Academy draft CSV, activation and learner result persist on MariaDB', {ski
  const http=await new Promise((resolve,reject)=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));s.on('error',reject)});
  t.after(()=>new Promise(resolve=>http.close(resolve)));
  const base='http://127.0.0.1:'+http.address().port;
- async function call(path,status,{body,staff='owner',student,origin=base}={}){
+ async function call(path,status,{body,staff='owner',student,origin=base,method}={}){
   const headers={'content-type':'application/json',origin};if(staff)headers['x-test-staff']=staff;if(student)headers['x-test-student']=student;
-  const result=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+  const result=await fetch(base+path,{method:method||(body===undefined?'GET':'POST'),headers,body:body===undefined?undefined:JSON.stringify(body)});
   const raw=await result.text();assert.equal(result.status,status,path+': '+raw);
   return raw&&result.headers.get('content-type')?.includes('json')?JSON.parse(raw):null;
  }
  const [ids]=await db.execute("INSERT INTO public_accounts(email,password_hash,display_name,status) VALUES ('enrolled@example.test','not-a-real-secret','Enrolled','active'),('other@example.test','not-a-real-secret','Other','active')");
  const enrolled=String(ids.insertId),other=String(Number(ids.insertId)+1);
  const {id:course}=await call('/staff/courses',201,{body:{title:'Sample course',slug:'sample-course'}});
- await call('/staff/courses/'+course+'/lessons',201,{body:{title:'Opening lesson',content:'Sample lesson for the assessment test.'}});
+ const {id:one}=await call('/staff/courses/'+course+'/lessons',201,{body:{title:'Opening lesson',content:'Sample lesson for the assessment test.'}});
+ const {id:two}=await call('/staff/courses/'+course+'/lessons',201,{body:{title:'Second lesson',content:'Second sample lesson',position:1}});
+ const lesson='/staff/courses/'+course+'/lessons/'+one,order='/staff/courses/'+course+'/lesson-order';
+ const edit={title:'Revised lesson',content:'Checked synthetic edit',expected:{title:'Opening lesson',content:'Sample lesson for the assessment test.'}};
+ await call(lesson,403,{staff:'registrar',method:'PUT',body:edit});
+ await call(lesson,200,{method:'PUT',body:edit});
+ await call(lesson,409,{method:'PUT',body:edit});
+ await call(order,200,{method:'PUT',body:{expected:[one,two],order:[two,one]}});
+ await call(order,409,{method:'PUT',body:{expected:[one,two],order:[two,one]}});
+ const lessons=(await call('/staff/courses/'+course+'/lessons',200)).lessons;
+ assert.deepEqual(lessons.map(l=>String(l.id)),[two,one]);assert.equal(lessons[1].title,'Revised lesson');
  await call('/staff/courses/'+course+'/publish',200,{body:{}});
+ await call(lesson,409,{method:'PUT',body:edit});
+ await call(order,409,{method:'PUT',body:{expected:[two,one],order:[one,two]}});
  const {id:quizId}=await call('/staff/courses/'+course+'/assessments',201,{body:{title:'Foundations assessment',kind:'exam',duration_minutes:30}});
  const root='/staff/assessments/'+quizId,imp=root+'/questions/import';
  await call(imp,401,{staff:null,body:{csv:quiz,mode:'preview'}});
