@@ -22,23 +22,26 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.PAI_TEST_CHROMIUM?{executablePath:process.env.PAI_TEST_CHROMIUM}:{}),headless:true,args:['--no-sandbox']});
 try{
- for(const width of [390,1440]){
-  posts=[];const context=await browser.newContext({viewport:{width,height:950},isMobile:width===390,hasTouch:width===390});const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ for(const width of [320,390,768,1440]){
+  posts=[];const context=await browser.newContext({viewport:{width,height:950},isMobile:width<=390,hasTouch:width<=390});const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
   try{
    await page.goto(base+'/academy/apply?program=7');await page.getByRole('heading',{name:'Your profile'}).waitFor();
    await page.locator('#profile-next').click();assert.equal(await page.locator('[data-step="0"]').isVisible(),true);
-   await page.locator('#name').fill('Synthetic Applicant');await page.locator('#email').fill('applicant@example.test');
+   await page.locator('#name').fill('Synthetic Applicant');await page.locator('#email').fill('applicant@example.test');await page.locator('#phone').fill('+233 000 000 000');
    await page.locator('#profile-next').click();await page.locator('#course').waitFor();await page.waitForFunction(()=>!document.querySelector('#course').disabled);
    assert.equal(await page.locator('#course').inputValue(),'program:7');await page.locator('#motivation').fill('I am practicing the Academy application workflow.');
    await page.locator('#programme-next').click();await page.getByRole('heading',{name:'Review and submit'}).waitFor();
-   assert.equal(posts.length,0);assert.match(await page.locator('#review').innerText(),/Synthetic Applicant/);assert.match(await page.locator('#review').innerText(),/Sample programme/);
+   assert.equal(posts.length,0);
+   const reviewed=await page.locator('#review').innerText();for(const value of ['Synthetic Applicant','applicant@example.test','+233 000 000 000','Sample programme','I am practicing the Academy application workflow.','Supporting documents','No documents are collected'])assert.ok(reviewed.includes(value),value);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
    if(process.env.PAI_CAPTURE_DIR){await mkdir(process.env.PAI_CAPTURE_DIR,{recursive:true});await page.screenshot({path:process.env.PAI_CAPTURE_DIR+'/application-review-'+width+'.png',fullPage:true})}
-   await page.locator('#review-back').click();await page.locator('#phone').fill('');await page.locator('#profile-next').click();await page.locator('#programme-next').click();
+   await page.getByRole('button',{name:'Edit personal and contact details'}).click();await page.locator('#phone').fill('');await page.locator('#profile-next').click();await page.getByRole('heading',{name:'Review and submit'}).waitFor();assert.match(await page.locator('#review-profile').innerText(),/Not provided/);
+   await page.getByRole('button',{name:'Edit programme and motivation'}).click();await page.locator('#course').selectOption('course:3');await page.locator('#motivation').fill('I want to learn through this synthetic course demo.');await page.locator('#programme-next').click();await page.getByRole('heading',{name:'Review and submit'}).waitFor();
+   assert.match(await page.locator('#review-programme').innerText(),/Sample course/);assert.match(await page.locator('#review-programme').innerText(),/I want to learn through this synthetic course demo./);assert.equal(posts.length,0);
    await page.locator('#send').click();await page.locator('#confirmation').waitFor();assert.equal(posts.length,1);
-   assert.deepEqual(posts[0],{program_id:'7',full_name:'Synthetic Applicant',email:'applicant@example.test',phone:'',motivation:'I am practicing the Academy application workflow.'});
-   assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.deepEqual(errors,[]);
+   assert.deepEqual(posts[0],{course_id:'3',full_name:'Synthetic Applicant',email:'applicant@example.test',phone:'',motivation:'I want to learn through this synthetic course demo.'});
+   assert.equal(await page.locator('#review-profile').innerText(),'');assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);assert.deepEqual(errors,[]);
    console.log('Application form synthetic browser passed at '+width+'px')
   }finally{await context.close()}
  }
