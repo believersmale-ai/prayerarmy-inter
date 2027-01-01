@@ -1,0 +1,63 @@
+/* The original brand remains untouched; all changes are gated and removable. */
+:root[data-pai-new-year="2027"] .pai-new-year {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  gap: 9px;
+  margin: 0 0 10px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid #c5a45e;
+  border-radius: 5px;
+  background: #f9f2e2;
+  color: #493718;
+  font: 600 12px/1.35 system-ui, sans-serif;
+  letter-spacing: .015em;
+}
+:root[data-pai-new-year="2027"] .pai-new-year-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #f5d88d;
+  background: #18243a;
+  font-size: 15px;
+  line-height: 1;
+}
+:root[data-pai-new-year="2027"] .pai-new-year-copy { display: grid; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+:root[data-pai-new-year="2027"] .pai-new-year strong { color: inherit; font-size: inherit; font-weight: 750; }
+:root[data-pai-new-year="2027"] .pai-new-year-detail { font-weight: 500; font-size: 11px; letter-spacing: 0; }
+:root[data-pai-new-year="2027"] .pai-new-year--feature {
+  background: linear-gradient(115deg, #202b40, #101a2c);
+  color: #ffe3a8;
+  border: 1px solid #d1af6d;
+  padding: 8px 16px 8px 10px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  gap: 11px;
+  box-shadow: 0 6px 25px #111a3060;
+}
+:root[data-pai-new-year="2027"] .pai-new-year--feature .pai-new-year-mark { width: 32px; height: 32px; border: 1px solid #d1af6d; font-size: 19px; background: #26344e; }
+:root[data-pai-new-year="2027"] .pai-new-year--feature .pai-new-year-detail { color: #f1e7d4; font-size: 12px; }
+:root[data-pai-new-year="2027"] .auth-card > .pai-new-year { margin: 12px auto 8px; }
+:root[data-pai-new-year="2027"] .academy-admin-header .pai-new-year,
+:root[data-pai-new-year="2027"] .academy-hero .pai-new-year { margin-bottom: 8px; }
+:root[data-pai-new-year="2027"] .blog-page .pai-new-year { margin: 0 0 18px; }
+@media(max-width: 480px) {
+  :root[data-pai-new-year="2027"] .pai-new-year--feature { margin-bottom: 12px; padding: 6px 12px 6px 8px; font-size: 12px; gap: 8px; }
+  :root[data-pai-new-year="2027"] .pai-new-year--feature .pai-new-year-mark { width: 26px; height: 26px; font-size: 16px; }
+  :root[data-pai-new-year="2027"] .pai-new-year--feature .pai-new-year-detail { font-size: 11px; }
+}
+/* Warm editorial lighting on hero surfaces, never covering interactive content. */
+:root[data-pai-new-year="2027"] .public-home .hero-overlay::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 88% 12%, #d3a24a29 0%, transparent 55%);
+  box-shadow: inset 0 -2px 0 #d8b77b;
+}
+:root[data-pai-new-year="2027"] .academy-entry {
+  box-shadow: inset 0 -2px 0 #d8b77b;
+  background-image: radial-gradient(ellipse at 86% 9%, #c49b5126 0%, transparent 47%);
+}

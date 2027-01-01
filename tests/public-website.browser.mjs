@@ -59,7 +59,7 @@ async function pageWith(width, settings = base, reducedMotion = 'reduce', fixedT
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="black"/></svg>',
     });
     const path = u.pathname === '/'  ? 'index.html' : u.pathname === '/academy' ? 'academy-landing.html' : u.pathname.slice(1);
-    if (!publicFiles.has(path) && !path.startsWith('assets/vendor/leaflet/') && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
+    if (!publicFiles.has(path) && !['assets/seasonal/new-year-2027.css', 'assets/seasonal/new-year-2027.js'].includes(path) && !path.startsWith('assets/vendor/leaflet/') && !/^assets\/images\/[\w.-]+\.(?:jpg|png)$/i.test(path))
       return route.fulfill({ status: 404, body: 'Not found' });
     return route.fulfill({ path: join(root, path) });
   });

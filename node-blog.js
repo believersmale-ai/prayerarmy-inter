@@ -342,7 +342,7 @@ function render(page) {
   ${full ? '<link rel="stylesheet" href="/public-blog-interaction.css?v=1"><script src="/public-blog-interaction.js?v=1" defer></script>' : ""}
   <script src="/public-brand.js?v=20261220-blog" defer></script>
   <script type="application/ld+json">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>
-</head>
+<link rel="stylesheet" href="/assets/seasonal/new-year-2027.css"><script src="/assets/seasonal/new-year-2027.js" defer></script></head>
 <body class="public-document blog-page">
   <a class="skip" href="#main">Skip to content</a>
   <header class="document-header" data-public-document-header>
